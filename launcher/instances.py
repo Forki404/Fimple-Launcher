@@ -73,6 +73,7 @@ class Instance:
     created: float = field(default_factory=time.time)
     last_played: float = 0.0
     playtime: float = 0.0
+    last_session: float = 0.0
     launches: int = 0
     java_path: Optional[str] = None
     jvm_args: str = ""
@@ -157,6 +158,7 @@ class Instance:
             "created": self.created,
             "last_played": self.last_played,
             "playtime": self.playtime,
+            "last_session": self.last_session,
             "launches": self.launches,
             "java_path": self.java_path,
             "jvm_args": self.jvm_args,
@@ -175,6 +177,7 @@ class Instance:
             created=data.get("created", time.time()),
             last_played=data.get("last_played", 0),
             playtime=data.get("playtime", 0),
+            last_session=data.get("last_session", 0),
             launches=data.get("launches", 0),
             java_path=data.get("java_path"),
             jvm_args=data.get("jvm_args", ""),
@@ -261,6 +264,7 @@ class InstanceRepo:
 
     def add_playtime(self, inst: Instance, seconds: float) -> None:
         inst.playtime = float(inst.playtime or 0) + seconds
+        inst.last_session = seconds
         self.save(inst)
         data = utils.read_json(paths.playtime_file(), {"total_seconds": 0}) or {}
         data["total_seconds"] = float(data.get("total_seconds", 0)) + seconds

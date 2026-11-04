@@ -215,16 +215,22 @@ class InstancesPage(QWidget):
         top.addLayout(box, 1)
         lay.addLayout(top)
 
-        stats = QHBoxLayout()
-        stats.setSpacing(12)
+        stats = QGridLayout()
+        stats.setContentsMargins(0, 0, 0, 0)
+        stats.setHorizontalSpacing(12)
+        stats.setVerticalSpacing(7)
         stats.addWidget(self._stat("sun", utils.format_playtime(inst.playtime),
-                                   cfg.t("playtime")))
+                                   cfg.t("playtime")), 0, 0)
         stats.addWidget(self._stat("package", f"{inst.mod_count()}",
-                                   cfg.t("mods_count")))
-        if inst.last_played:
-            stats.addWidget(self._stat("terminal", utils.relative_time(inst.last_played),
-                                       cfg.t("last_played")))
-        stats.addStretch(1)
+                                   cfg.t("mods_count")), 0, 1)
+        session_text = utils.format_playtime(inst.last_session) if inst.last_session else "—"
+        stats.addWidget(self._stat("play", session_text,
+                                   cfg.t("last_session")), 1, 0)
+        played_text = utils.relative_time(inst.last_played) if inst.last_played else "—"
+        stats.addWidget(self._stat("terminal", played_text,
+                                   cfg.t("last_played")), 1, 1)
+        stats.setColumnStretch(0, 1)
+        stats.setColumnStretch(1, 1)
         lay.addLayout(stats)
 
         from ... import java as javamod
