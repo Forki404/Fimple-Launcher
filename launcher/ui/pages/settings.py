@@ -43,11 +43,21 @@ class SettingsPage(QWidget):
         root.setContentsMargins(20, 18, 20, 16)
         root.setSpacing(14)
 
-        head = QVBoxLayout()
-        head.setSpacing(3)
-        head.addWidget(label(self.cfg.t("settings_title"), size=25, bold=True))
+        head = QHBoxLayout()
+        head.setSpacing(12)
+        head_box = QVBoxLayout()
+        head_box.setSpacing(3)
+        head_box.addWidget(label(self.cfg.t("settings_title"), size=25, bold=True))
         self.subtitle = label("", obj="Hint")
-        head.addWidget(self.subtitle)
+        head_box.addWidget(self.subtitle)
+        head.addLayout(head_box)
+        head.addStretch(1)
+        self.about_btn = GhostButton(self.cfg.t("about"), icon_name="info")
+        self.about_btn.setIcon(icons.make_icon(
+            "info", theme.accent(self.cfg.get("accent")), 16))
+        self.about_btn.setToolTip(self.cfg.t("about"))
+        self.about_btn.clicked.connect(self._open_about)
+        head.addWidget(self.about_btn, 0, Qt.AlignTop)
         root.addLayout(head)
 
         scroll = QScrollArea()
@@ -91,6 +101,9 @@ class SettingsPage(QWidget):
 
     def show_accounts(self) -> None:
         self.scroll.verticalScrollBar().setValue(0)
+
+    def _open_about(self) -> None:
+        dialogs.AboutDialog(self).exec()
 
     def _build_accounts(self):
         card = FlatCard()

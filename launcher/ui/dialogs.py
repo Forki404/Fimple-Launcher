@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import webbrowser
 from typing import Callable, List, Optional, Sequence, Tuple
 
 from PySide6.QtCore import Qt, QTimer, Signal
@@ -9,7 +10,7 @@ from PySide6.QtWidgets import (QButtonGroup, QComboBox, QDialog, QFrame, QHBoxLa
                                QProgressBar, QScrollArea, QSizePolicy, QVBoxLayout,
                                QWidget)
 
-from .. import modrinth
+from .. import appicon, modrinth, paths
 from ..config import get_config
 from . import icons, theme
 from .widgets import (Badge, Card, Chip, ElidedLabel, FlatCard, GhostButton, IconButton,
@@ -737,6 +738,129 @@ class UpdateDialog(QDialog):
         lay.addLayout(row)
         later.clicked.connect(self.reject)
         dl.clicked.connect(self.accept)
+
+
+ABOUT_DEVELOPER = "Forki"
+ABOUT_GITHUB = ("Forki404", "Forki303")
+ABOUT_BANNED = "Forki303"
+ABOUT_TELEGRAM = "https://t.me/Fimple_Launcher"
+ABOUT_SUPPORTERS = ("Ńuk0zz",)
+
+
+def _open_url(url: str) -> None:
+    try:
+        webbrowser.open(url)
+    except Exception:
+        pass
+
+
+class AboutDialog(QDialog):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        cfg = get_config()
+        t = cfg.t
+        accent_name = cfg.get("accent", "blue")
+        accent = theme.accent(accent_name)
+        self.setWindowTitle(t("about"))
+        self.setModal(True)
+        self.setFixedWidth(570)
+        self.setStyleSheet(theme.stylesheet(accent_name))
+
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(24, 22, 24, 20)
+        lay.setSpacing(14)
+
+        head = QHBoxLayout()
+        head.setSpacing(14)
+        logo = QLabel()
+        logo.setPixmap(appicon.app_pixmap(58, accent))
+        logo.setFixedSize(58, 58)
+        logo.setAlignment(Qt.AlignCenter)
+        head.addWidget(logo, 0, Qt.AlignVCenter)
+        title_box = QVBoxLayout()
+        title_box.setSpacing(4)
+        title_box.addWidget(label(t("app_title"), size=20, bold=True))
+        meta = QHBoxLayout()
+        meta.setSpacing(8)
+        meta.addWidget(Badge(f"v{paths.app_version()}", accent))
+        meta.addStretch(1)
+        title_box.addLayout(meta)
+        head.addLayout(title_box, 1)
+        lay.addLayout(head)
+        lay.addWidget(_divider())
+
+        dev_card = FlatCard()
+        dv = QVBoxLayout(dev_card)
+        dv.setContentsMargins(14, 12, 14, 13)
+        dv.setSpacing(10)
+
+        dev_head = QHBoxLayout()
+        dev_head.setSpacing(8)
+        dev_ico = QLabel()
+        dev_ico.setPixmap(icons.make_pixmap("user", accent, 18))
+        dev_head.addWidget(dev_ico)
+        dev_head.addWidget(label(t("about_developer"), obj="SectionTitle"))
+        dev_head.addStretch(1)
+        dv.addLayout(dev_head)
+
+        dev_row = QHBoxLayout()
+        dev_row.setSpacing(8)
+        dev_row.addWidget(label(ABOUT_DEVELOPER, size=15, bold=True))
+        for username in ABOUT_GITHUB:
+            btn = GhostButton(username, icon_name="external")
+            btn.setToolTip(f"github.com/{username}")
+            btn.clicked.connect(
+                lambda _=False, u=username: _open_url(f"https://github.com/{u}"))
+            dev_row.addWidget(btn)
+            if username == ABOUT_BANNED:
+                dev_row.addWidget(label(t("about_banned"), size=11,
+                                        color=theme.TEXT_MUTED))
+        dev_row.addStretch(1)
+        dv.addLayout(dev_row)
+
+        tg = GhostButton(ABOUT_TELEGRAM)
+        tg.setObjectName("Accent")
+        tg.setToolTip(t("about_telegram"))
+        tg.setMinimumHeight(38)
+        tg.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        tg.clicked.connect(lambda: _open_url(ABOUT_TELEGRAM))
+        dv.addWidget(tg)
+        lay.addWidget(dev_card)
+
+        disclaimer = label(t("about_disclaimer"), obj="Hint", wrap=True)
+        disclaimer.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        lay.addWidget(disclaimer)
+        love = label(t("about_made_with_love"), size=12, color=theme.TEXT_DIM, wrap=True)
+        love.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        lay.addWidget(love)
+
+        sup_card = FlatCard()
+        sv = QVBoxLayout(sup_card)
+        sv.setContentsMargins(14, 12, 14, 13)
+        sv.setSpacing(10)
+        sup_head = QHBoxLayout()
+        sup_head.setSpacing(8)
+        heart = QLabel()
+        heart.setPixmap(icons.make_pixmap("heart", theme.DANGER, 18))
+        sup_head.addWidget(heart)
+        sup_head.addWidget(label(t("about_supporters"), obj="SectionTitle"))
+        sup_head.addStretch(1)
+        sv.addLayout(sup_head)
+        names = QHBoxLayout()
+        names.setSpacing(7)
+        for name in ABOUT_SUPPORTERS:
+            names.addWidget(Badge(name, accent))
+        names.addStretch(1)
+        sv.addLayout(names)
+        lay.addWidget(sup_card)
+
+        buttons = QHBoxLayout()
+        buttons.addStretch(1)
+        close = PrimaryButton(t("close"))
+        close.setMinimumWidth(110)
+        close.clicked.connect(self.accept)
+        buttons.addWidget(close)
+        lay.addLayout(buttons)
 
 
 def _divider() -> QFrame:

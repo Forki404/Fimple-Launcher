@@ -386,6 +386,19 @@ def i_keyboard(p: QPainter, s: float) -> None:
     p.drawRoundedRect(QRectF(s * .32, s * .62, s * .36, s * .055), s * .02, s * .02)
 
 
+def i_heart(p: QPainter, s: float) -> None:
+    c = p.pen().color().name()
+    path = QPainterPath()
+    path.moveTo(s * .5, s * .86)
+    path.cubicTo(s * .10, s * .58, s * .14, s * .18, s * .36, s * .18)
+    path.cubicTo(s * .45, s * .18, s * .5, s * .27, s * .5, s * .27)
+    path.cubicTo(s * .5, s * .27, s * .55, s * .18, s * .64, s * .18)
+    path.cubicTo(s * .86, s * .18, s * .90, s * .58, s * .5, s * .86)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QBrush(QColor(c)))
+    p.drawPath(path)
+
+
 ICONS: Dict[str, Painter] = {
     "home": i_home,
     "cube": i_cube,
@@ -424,6 +437,7 @@ ICONS: Dict[str, Painter] = {
     "sliders": i_sliders,
     "keyboard": i_keyboard,
     "block": i_grass_block,
+    "heart": i_heart,
 }
 
 
