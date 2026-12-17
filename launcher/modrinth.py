@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -102,7 +103,7 @@ def search(query: str, loaders: Sequence[str] = (), game_version: str = "",
         facets.append([f"versions:{game_version}"])
     r = s.get(f"{API}/search", params={
         "query": query,
-        "facets": facets,
+        "facets": json.dumps(facets),
         "limit": limit,
         "index": "relevance",
     }, timeout=15)
