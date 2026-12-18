@@ -15,11 +15,13 @@ ENTRY = ROOT / "main.py"
 VERSION_FILE = ROOT / "version.json"
 ICON_FILE = ROOT / "icon.ico"
 BANNER_FILE = ROOT / "icon.png"
+ELY_LOGO_FILENAMES = ("elyby_logo.png", "elyby_logo.webp", "elyby_logo.jpg",
+                      "elyby_logo.jpeg")
 JAR_FILE = ROOT / "Minecraft" / "authlib-injector-1.2.7.jar"
 DIST_DIR = ROOT / "dist"
 BUILD_DIR = ROOT / "build"
 SPEC_DIR = BUILD_DIR / "spec"
-DEFAULT_VERSION = "13.2.1"
+DEFAULT_VERSION = "13.3.0"
 VERSION_PATTERN = re.compile(r"^\d+\.\d+\.\d+$")
 
 
@@ -41,7 +43,7 @@ def ask_version() -> str:
         version = answer or current
         if VERSION_PATTERN.fullmatch(version):
             return version
-        print("Нужна версия из трёх чисел, например 13.2.1.")
+        print("Нужна версия из трёх чисел, например 13.3.0.")
 
 
 def save_version(version: str) -> None:
@@ -115,6 +117,11 @@ def build_executable(version: str, onefile: bool, icon: Path) -> Path:
     ]
     if BANNER_FILE.is_file():
         command += ["--add-data", f"{BANNER_FILE}{os.pathsep}."]
+    for folder, dest in ((ROOT, "."), (ROOT / "assets", "assets")):
+        for name in ELY_LOGO_FILENAMES:
+            logo = folder / name
+            if logo.is_file():
+                command += ["--add-data", f"{logo}{os.pathsep}{dest}"]
     command.append("--onefile" if onefile else "--onedir")
     command.append(str(ENTRY))
 

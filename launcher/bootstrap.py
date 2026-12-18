@@ -102,7 +102,6 @@ class Splash(QMainWindow):
         t.setStyleSheet(f"color:{theme.TEXT};background:transparent;"
                         "font-weight:700;font-size:21px;")
         box.addWidget(t)
-        box.addWidget(label("Minecraft", size=12, color=theme.TEXT_MUTED))
         head.addLayout(box)
         head.addStretch(1)
         close = IconButton("close", theme.TEXT_MUTED, 30)

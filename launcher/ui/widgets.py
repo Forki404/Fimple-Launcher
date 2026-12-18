@@ -224,7 +224,8 @@ class Avatar(QWidget):
 
     def set_image(self, path: Optional[Path]) -> None:
         if path and Path(path).exists():
-            self._pix = round_pixmap(path, self._size)
+            pm = QPixmap(str(path))
+            self._pix = pm if not pm.isNull() else None
         else:
             self._pix = None
         self.update()
@@ -241,16 +242,9 @@ class Avatar(QWidget):
         box = QRectF(0, 0, d - 1, d - 1)
 
         if self._pix is not None:
-            path = QPainterPath()
-            path.addEllipse(box)
-            p.setClipPath(path)
             scaled = self._pix.scaled(
-                QSize(d, d), Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+                QSize(d, d), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
             p.drawPixmap(0, 0, scaled)
-            p.setClipping(False)
-            p.setPen(QPen(QColor(theme.BORDER_LIGHT), 1.0))
-            p.setBrush(Qt.NoBrush)
-            p.drawEllipse(box.adjusted(0.5, 0.5, -0.5, -0.5))
         else:
             hue = sum(ord(c) for c in self._letter) % 360
             top = QColor.fromHsv(hue, 90, 150)
@@ -347,14 +341,16 @@ class Badge(QLabel):
         self.setAlignment(Qt.AlignCenter)
         self.setFont(theme.ui_font(11, 700))
         self.setContentsMargins(0, 0, 0, 0)
+        self.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
 
     def set_color(self, color: str) -> None:
         c = QColor(color)
         bg = f"rgba({c.red()}, {c.green()}, {c.blue()}, 0.16)"
         padding = "1px 5px" if self._compact else "3px 8px"
+        radius = 7 if self._compact else theme.RADIUS_BADGE
         self.setStyleSheet(
             f"background:{bg};color:{color};"
-            f"border-radius:{theme.RADIUS_BADGE}px;padding:{padding};"
+            f"border-radius:{radius}px;padding:{padding};"
             "font-weight:700;font-size:11px;")
 
 

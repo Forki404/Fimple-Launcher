@@ -12,9 +12,9 @@ from ... import java as javamod
 from ... import paths, utils
 from ...config import ACCENTS, get_config, suggested_ram_mb, total_ram_mb
 from .. import dialogs, icons, theme
-from ..widgets import (Badge, Card, Chip, ComboBox, ElidedLabel, FlatCard,
+from ..widgets import (Avatar, Badge, Card, Chip, ComboBox, ElidedLabel, FlatCard,
                        GhostButton, IconButton, PrimaryButton, RoundCheckBox,
-                       label, round_pixmap, spacer, toast)
+                       label, spacer, toast)
 
 
 class SettingsPage(QWidget):
@@ -116,7 +116,9 @@ class SettingsPage(QWidget):
         head.addWidget(ico)
         head.addWidget(label(self.cfg.t("accounts"), size=15, bold=True))
         head.addStretch(1)
-        self.btn_ely = GhostButton("Ely.by", icon_name="shield")
+        self.btn_ely = GhostButton("Ely.by")
+        self.btn_ely.setIcon(icons.ely_logo_icon(
+            16, theme.accent(self.cfg.get("accent"))))
         self.btn_ely.clicked.connect(self._ely_login)
         self.btn_offline = GhostButton(self.cfg.t("add_offline"), icon_name="plus")
         self.btn_offline.clicked.connect(self._add_offline)
@@ -153,23 +155,21 @@ class SettingsPage(QWidget):
         h = QHBoxLayout(row)
         h.setContentsMargins(10, 7, 8, 7)
         h.setSpacing(11)
-        avatar = QLabel()
-        avatar.setFixedSize(34, 34)
+        avatar = Avatar(34)
+        avatar.set_name(a.username)
         path = store_avatar(a)
         if path:
-            avatar.setPixmap(round_pixmap(path, 34))
-        else:
-            avatar.setPixmap(icons.make_pixmap("user", theme.TEXT_MUTED, 20))
-            avatar.setAlignment(Qt.AlignCenter)
+            avatar.set_image(path)
         h.addWidget(avatar)
         box = QVBoxLayout()
         box.setSpacing(2)
         top = QHBoxLayout()
         top.setSpacing(7)
-        top.addWidget(ElidedLabel(a.username, size=13, bold=True))
+        top.addWidget(label(a.username, size=13, bold=True))
         top.addWidget(Badge("Ely.by" if a.type == "ely" else "offline",
                             theme.SUCCESS if a.type == "ely" else theme.TEXT_MUTED,
                             compact=True))
+        top.addStretch(1)
         box.addLayout(top)
         box.addWidget(ElidedLabel(a.uuid[:32], size=11, color=theme.TEXT_MUTED))
         h.addLayout(box, 1)
@@ -205,7 +205,8 @@ class SettingsPage(QWidget):
             self._render_accounts()
             self.w.refresh_all()
             toast(self, self.cfg.t("ely_success", dlg.result_account.username), "success")
-        self.w.workers.shutdown()
+        else:
+            self.w.workers.shutdown()
 
     def _add_offline(self):
         nick = dialogs.text_input(self, self.cfg.t("add_offline"),

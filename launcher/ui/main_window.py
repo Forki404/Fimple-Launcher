@@ -82,6 +82,8 @@ class MainWindow(QMainWindow):
         self._pending_instance = None
         self._java_scan = None
         self._java_scan_generation = -1
+        self._avatar_worker = None
+        self._avatar_attempted: set[str] = set()
         self._closing = False
 
         insts = instmod.repo().all()
@@ -98,6 +100,7 @@ class MainWindow(QMainWindow):
         self.apply_theme()
         self.switch_page("home")
         self._build_shortcuts()
+        self._refresh_account_badge()
 
         QTimer.singleShot(0, self._ensure_java_scan)
         QTimer.singleShot(400, self._post_start)
@@ -297,8 +300,7 @@ class MainWindow(QMainWindow):
         self.selected_id = instance_id
         self.refresh_all()
 
-    def refresh_all(self):
-        instmod.repo().invalidate()
+    def _refresh_account_badge(self, fetch_missing: bool = True):
         acc = accmod.store()
         cur = acc.current()
         if cur is None:
@@ -307,13 +309,53 @@ class MainWindow(QMainWindow):
             self.account_type.setText(self.cfg.t("account_offline"))
             self.account_avatar.set_name(name)
             self.account_avatar.set_image(None)
-        else:
-            self.account_name.setText(cur.username)
-            self.account_type.setText("Ely.by" if cur.type == "ely"
-                                      else self.cfg.t("account_offline"))
-            self.account_avatar.set_name(cur.username)
-            path = acc.fetch_avatar(cur) or acc.avatar_path(cur)
-            self.account_avatar.set_image(path)
+            return
+        self.account_name.setText(cur.username)
+        self.account_type.setText("Ely.by" if cur.type == "ely"
+                                  else self.cfg.t("account_offline"))
+        self.account_avatar.set_name(cur.username)
+        path = acc.avatar_path(cur)
+        self.account_avatar.set_image(path)
+        if fetch_missing:
+            self._fetch_avatars()
+
+    def _fetch_avatars(self):
+        if is_alive(self._avatar_worker) or self._closing:
+            return
+        store = accmod.store()
+        missing = [a for a in store.all()
+                   if a.type == "ely" and store.avatar_path(a) is None
+                   and a.id not in self._avatar_attempted]
+        if not missing:
+            return
+        for a in missing:
+            self._avatar_attempted.add(a.id)
+
+        def work():
+            st = accmod.store()
+            for account in missing:
+                st.fetch_avatar(account)
+            return True
+
+        self._avatar_worker = background(
+            work, on_result=lambda _r: self._avatars_loaded(),
+            on_error=lambda e: utils.log(f"Аватары Ely.by: {e}", "WARN"),
+            on_finish=self._avatars_finished, parent=self)
+
+    def _avatars_loaded(self):
+        if self._closing:
+            return
+        self._refresh_account_badge(fetch_missing=False)
+        page = self.pages.get("settings")
+        if page is not None and hasattr(page, "_render_accounts"):
+            page._render_accounts()
+
+    def _avatars_finished(self):
+        self._avatar_worker = None
+
+    def refresh_all(self):
+        instmod.repo().invalidate()
+        self._refresh_account_badge()
         for key, page in self.pages.items():
             if key in ("home", "instances") and hasattr(page, "refresh"):
                 try:

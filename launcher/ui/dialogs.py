@@ -119,7 +119,8 @@ class ElyLoginDialog(QDialog):
 
         head = QHBoxLayout()
         logo = QLabel()
-        logo.setPixmap(icons.make_pixmap("shield", theme.accent(get_config().get("accent")), 34))
+        logo.setPixmap(icons.ely_logo_pixmap(
+            34, theme.accent(get_config().get("accent"))))
         head.addWidget(logo)
         head.addSpacing(6)
         box = QVBoxLayout()
@@ -191,7 +192,13 @@ class ElyLoginDialog(QDialog):
         self._set_busy(True, get_config().t("signing_in"))
 
         def work():
-            return accounts.store().login_ely(email, pw)
+            store = accounts.store()
+            account = store.login_ely(email, pw)
+            try:
+                store.fetch_avatar(account)
+            except Exception:
+                pass
+            return account
 
         self._logging_in = True
         self._worker = background(work, on_result=self._logged_in,

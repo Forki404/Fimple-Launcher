@@ -1,13 +1,18 @@
 from __future__ import annotations
 
 import math
+from pathlib import Path
 from typing import Callable, Dict, Optional
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt
 from PySide6.QtGui import (QBrush, QColor, QIcon, QPainter, QPainterPath, QPen,
                            QPixmap, QPolygonF)
 
+from .. import paths
+
 Painter = Callable[[QPainter, float], None]
+ELY_LOGO_FILENAMES = ("elyby_logo.png", "elyby_logo.webp", "elyby_logo.jpg",
+                      "elyby_logo.jpeg")
 
 
 def _pen(p: QPainter, color: str, w: float) -> None:
@@ -439,6 +444,45 @@ ICONS: Dict[str, Painter] = {
     "block": i_grass_block,
     "heart": i_heart,
 }
+
+
+def _ely_logo_candidates() -> list[Path]:
+    result: list[Path] = []
+    seen = set()
+    for base in (paths.base_dir(), paths.resource_dir()):
+        for folder in (base, base / "assets"):
+            for name in ELY_LOGO_FILENAMES:
+                p = folder / name
+                if p in seen:
+                    continue
+                seen.add(p)
+                if p.is_file() and p.stat().st_size > 0:
+                    result.append(p)
+    return result
+
+
+def ely_logo_pixmap(size: int = 20, fallback_color: str = "#e6edf3") -> QPixmap:
+    best: Optional[QPixmap] = None
+    best_area = -1
+    for path in _ely_logo_candidates():
+        src = QPixmap(str(path))
+        if src.isNull():
+            continue
+        area = src.width() * src.height()
+        if area > best_area:
+            best = src
+            best_area = area
+    if best is not None:
+        dpr = 2
+        scaled = best.scaled(size * dpr, size * dpr, Qt.KeepAspectRatio,
+                             Qt.SmoothTransformation)
+        scaled.setDevicePixelRatio(dpr)
+        return scaled
+    return make_pixmap("shield", fallback_color, size)
+
+
+def ely_logo_icon(size: int = 16, fallback_color: str = "#e6edf3") -> QIcon:
+    return QIcon(ely_logo_pixmap(size, fallback_color))
 
 
 def make_icon(name: str, color: str = "#e6edf3", size: int = 20,

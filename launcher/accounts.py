@@ -5,12 +5,50 @@ import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+from urllib.parse import quote
 
 from . import paths, utils
 from .config import get_config
 
 ELY_AUTH_URL = "https://authserver.ely.by/auth/authenticate"
+ELY_SKIN_URL = "https://skinsystem.ely.by/skins/{nickname}.png"
 USER_AGENT = "FimpleLauncher/1.0 (ely.by client)"
+
+
+def _skin_head_png(data: bytes) -> Optional[bytes]:
+    """Вырезает переднюю часть головы скина (с оверлеем) в квадратный PNG."""
+    try:
+        from PySide6.QtCore import QBuffer, QIODevice, QRect, Qt
+        from PySide6.QtGui import QImage, QPainter
+    except Exception:
+        return None
+    img = QImage()
+    if not img.loadFromData(data) or img.isNull():
+        return None
+    if img.width() < 64 or img.height() < 32:
+        return None
+    scale = max(1, min(img.width() // 64, img.height() // 32))
+    px = 8 * scale
+    face = img.copy(QRect(8 * scale, 8 * scale, px, px))
+    if face.isNull():
+        return None
+    if img.width() >= 48 * scale and img.height() >= 16 * scale:
+        hat = img.copy(QRect(40 * scale, 8 * scale, px, px))
+        if not hat.isNull():
+            face = face.convertToFormat(QImage.Format.Format_ARGB32)
+            p = QPainter(face)
+            p.setCompositionMode(
+                QPainter.CompositionMode.CompositionMode_SourceOver)
+            p.drawImage(0, 0, hat)
+            p.end()
+    face = face.scaled(64, 64, Qt.AspectRatioMode.IgnoreAspectRatio,
+                       Qt.TransformationMode.FastTransformation)
+    buf = QBuffer()
+    if not buf.open(QIODevice.OpenModeFlag.WriteOnly):
+        return None
+    if not face.save(buf, "PNG"):
+        return None
+    return bytes(buf.data())
 
 
 @dataclass
@@ -131,28 +169,39 @@ class AccountStore:
         return acc
 
     def avatar_path(self, account: Account) -> Optional[Path]:
-        if account.type == "offline":
+        if account.type != "ely":
             return None
-        cached = paths.cache_dir() / f"avatar_{account.uuid[:12]}.png"
+        key = account.uuid[:12] or account.id
+        cached = paths.cache_dir() / f"head_{key}.png"
         return cached if cached.exists() else None
 
-    def fetch_avatar(self, account: Account) -> Optional[Path]:
-        if not account.uuid:
+    def fetch_avatar(self, account: Account, force: bool = False) -> Optional[Path]:
+        if account.type != "ely":
             return None
-        target = paths.cache_dir() / f"avatar_{account.uuid[:12]}.png"
-        if target.exists():
+        key = account.uuid[:12] or account.id
+        target = paths.cache_dir() / f"head_{key}.png"
+        if target.exists() and not force:
             return target
-        url = f"https://ely.by/avatar/{account.uuid[:32]}.png"
-        try:
-            import requests
+        urls: List[str] = []
+        if account.avatar and account.avatar.startswith(("http://", "https://")):
+            urls.append(account.avatar)
+        if account.username:
+            urls.append(ELY_SKIN_URL.format(
+                nickname=quote(account.username.strip(), safe="")))
+        for url in urls:
+            try:
+                import requests
 
-            r = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=10)
-            if r.status_code == 200 and r.content[:4] == b"\x89PNG":
-                target.write_bytes(r.content)
-                return target
-        except Exception:
-            pass
-        return None
+                r = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=10)
+                if r.status_code != 200 or r.content[:8] != b"\x89PNG\r\n\x1a\n":
+                    continue
+                head = _skin_head_png(r.content)
+                if head:
+                    target.write_bytes(head)
+                    return target
+            except Exception:
+                pass
+        return target if target.exists() else None
 
 
 def store() -> AccountStore:
