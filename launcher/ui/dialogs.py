@@ -752,6 +752,7 @@ ABOUT_GITHUB = ("Forki404", "Forki303")
 ABOUT_BANNED = "Forki303"
 ABOUT_TELEGRAM = "https://t.me/Fimple_Launcher"
 ABOUT_SUPPORTERS = ("Ńuk0zz",)
+ABOUT_SPECIAL_THANKS = ("IHateLogan",)
 
 
 def _open_url(url: str) -> None:
@@ -860,6 +861,26 @@ class AboutDialog(QDialog):
         names.addStretch(1)
         sv.addLayout(names)
         lay.addWidget(sup_card)
+
+        thanks_card = FlatCard()
+        tv = QVBoxLayout(thanks_card)
+        tv.setContentsMargins(14, 12, 14, 13)
+        tv.setSpacing(10)
+        thanks_head = QHBoxLayout()
+        thanks_head.setSpacing(8)
+        thanks_heart = QLabel()
+        thanks_heart.setPixmap(icons.make_pixmap("heart", theme.DANGER, 18))
+        thanks_head.addWidget(thanks_heart)
+        thanks_head.addWidget(label(t("about_special_thanks"), obj="SectionTitle"))
+        thanks_head.addStretch(1)
+        tv.addLayout(thanks_head)
+        thanks_names = QHBoxLayout()
+        thanks_names.setSpacing(7)
+        for name in ABOUT_SPECIAL_THANKS:
+            thanks_names.addWidget(Badge(name, accent))
+        thanks_names.addStretch(1)
+        tv.addLayout(thanks_names)
+        lay.addWidget(thanks_card)
 
         buttons = QHBoxLayout()
         buttons.addStretch(1)
