@@ -228,7 +228,6 @@ def download_release(release: Release, progress: Optional[ProgressCB] = None,
 
     sources = []
     if api_url and not api_url.endswith("/zipball"):
-        # API GitHub отдаёт метаданные JSON, пока не запрошен бинарный файл.
         sources.append((api_url, _headers(BINARY_ACCEPT)))
     if browser_url:
         sources.append((browser_url, {"User-Agent": USER_AGENT,
@@ -504,6 +503,7 @@ def _schedule_windows_update(base: Path, staging: Path, archive: Path,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         close_fds=True,
+        env=utils.clean_launch_env(),
     )
     try:
         proc = subprocess.Popen(
@@ -533,9 +533,11 @@ def _schedule_windows_update(base: Path, staging: Path, archive: Path,
 
 
 def _find_entry(staging: Path) -> Path:
-    for cand in sorted(staging.iterdir()):
-        if cand.is_file() and cand.suffix.lower() in (".exe", ".bat", ".cmd"):
-            return cand
+    files = [c for c in sorted(staging.iterdir()) if c.is_file()]
+    for suffix in (".exe", ".bat", ".cmd"):
+        for cand in files:
+            if cand.suffix.lower() == suffix:
+                return cand
     return staging / "main.py"
 
 
@@ -626,4 +628,5 @@ def relaunch(entry: Optional[Path] = None) -> None:
     utils.log(f"Перезапуск: {' '.join(cmd)}")
     startupinfo, creationflags = utils.hidden_console_args(True)
     subprocess.Popen(cmd, close_fds=True,
-                     startupinfo=startupinfo, creationflags=creationflags)
+                     startupinfo=startupinfo, creationflags=creationflags,
+                     env=utils.clean_launch_env())

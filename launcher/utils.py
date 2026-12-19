@@ -94,6 +94,42 @@ def human_size(num: float) -> str:
     return paths.human_size(num)
 
 
+_PYINSTALLER_ENV_VARS = (
+    "_PYI_ARCHIVE_FILE",
+    "_PYI_APPLICATION_HOME_DIR",
+    "_PYI_PARENT_PROCESS_LEVEL",
+    "_PYI_SPLASH_IPC",
+    "_PYI_LINUX_PROCESS_NAME",
+)
+
+
+def clean_launch_env(env: Optional[dict] = None) -> dict:
+    result = dict(os.environ if env is None else env)
+    for name in _PYINSTALLER_ENV_VARS:
+        result.pop(name, None)
+    if "LD_LIBRARY_PATH_ORIG" in result:
+        orig = result.pop("LD_LIBRARY_PATH_ORIG")
+        if orig:
+            result["LD_LIBRARY_PATH"] = orig
+        else:
+            result.pop("LD_LIBRARY_PATH", None)
+    else:
+        mei = getattr(sys, "_MEIPASS", None)
+        if mei:
+            key = "LD_LIBRARY_PATH"
+            current = result.get(key, "")
+            if current:
+                mei_norm = os.path.normcase(os.path.abspath(str(mei)))
+                kept = [p for p in current.split(os.pathsep)
+                        if p and os.path.normcase(os.path.abspath(p)) != mei_norm]
+                if kept:
+                    result[key] = os.pathsep.join(kept)
+                else:
+                    result.pop(key, None)
+    result["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    return result
+
+
 def hidden_console_args(hide_console: bool = True):
     if os.name != "nt" or not hide_console:
         return None, 0
@@ -131,7 +167,7 @@ def run_hidden(cmd: list[str], **kwargs) -> subprocess.CompletedProcess:
 def start_detached(cmd: list[str], cwd: Optional[Path] = None,
                    hide_console: bool = True) -> subprocess.Popen:
     startupinfo, creationflags = hidden_console_args(hide_console)
-    env = dict(os.environ)
+    env = clean_launch_env()
     env["FIMPLE_LAUNCHED"] = "1"
     return subprocess.Popen(
         cmd, cwd=str(cwd) if cwd else None,

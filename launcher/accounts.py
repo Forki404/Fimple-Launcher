@@ -16,7 +16,6 @@ USER_AGENT = "FimpleLauncher/1.0 (ely.by client)"
 
 
 def _skin_head_png(data: bytes) -> Optional[bytes]:
-    """Вырезает переднюю часть головы скина (с оверлеем) в квадратный PNG."""
     try:
         from PySide6.QtCore import QBuffer, QIODevice, QRect, Qt
         from PySide6.QtGui import QImage, QPainter
