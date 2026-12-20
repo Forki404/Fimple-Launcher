@@ -106,6 +106,10 @@ def _cmp(a: str, b: str) -> int:
     return 1 if va > vb else -1
 
 
+def compare_versions(a: str, b: str) -> int:
+    return _cmp(a, b)
+
+
 def _headers(accept: str = JSON_ACCEPT) -> dict:
     h = {"User-Agent": USER_AGENT, "Accept": accept}
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
@@ -120,6 +124,23 @@ def _session():
     return requests.Session()
 
 
+def _release_from_api(data: dict) -> Release:
+    rel = Release(
+        tag=data.get("tag_name", "v0"),
+        name=data.get("name") or data.get("tag_name", ""),
+        body=data.get("body") or "",
+        url=data.get("html_url", REPO_URL + "/releases"),
+        assets=data.get("assets") or [],
+        prerelease=bool(data.get("prerelease")),
+        published=data.get("published_at", ""),
+    )
+    if not rel.assets:
+        rel.assets = [{"name": f"Fimple-Launcher-{rel.version}.zip",
+                       "url": f"{RELEASES_API}/{rel.tag}/zipball",
+                       "size": 0, "browser_download_url": ""}]
+    return rel
+
+
 def check_update(timeout: float = 12.0) -> UpdateInfo:
     current = paths.app_version()
     s = _session()
@@ -131,23 +152,73 @@ def check_update(timeout: float = 12.0) -> UpdateInfo:
             return _latest_tag(current, s, timeout)
         r.raise_for_status()
         data = r.json()
-        rel = Release(
-            tag=data.get("tag_name", "v0"),
-            name=data.get("name") or data.get("tag_name", ""),
-            body=data.get("body") or "",
-            url=data.get("html_url", REPO_URL + "/releases"),
-            assets=data.get("assets") or [],
-            prerelease=bool(data.get("prerelease")),
-            published=data.get("published_at", ""),
-        )
-        if not rel.assets:
-            rel.assets = [{"name": f"Fimple-Launcher-{rel.version}.zip",
-                           "url": f"{RELEASES_API}/{rel.tag}/zipball",
-                           "size": 0, "browser_download_url": ""}]
-        return UpdateInfo(current, rel, None)
+        return UpdateInfo(current, _release_from_api(data), None)
     except Exception as e:
         utils.log(f"Проверка обновлений не удалась: {e}", "WARN")
         return UpdateInfo(current, None, str(e))
+
+
+def fetch_releases(timeout: float = 12.0) -> List[Release]:
+    s = _session()
+    try:
+        r = s.get(f"{RELEASES_API}?per_page=100", headers=_headers(),
+                  timeout=timeout)
+    except Exception as e:
+        utils.log(f"Не удалось получить список версий: {e}", "WARN")
+        raise RuntimeError(f"Не удалось получить список версий: {e}") from e
+
+    releases: List[Release] = []
+    if r.status_code == 200:
+        try:
+            data = r.json()
+        except Exception as e:
+            raise RuntimeError(f"Некорректный ответ GitHub: {e}") from e
+        for item in data if isinstance(data, list) else []:
+            if item.get("draft"):
+                continue
+            tag = item.get("tag_name") or item.get("name") or ""
+            if not tag:
+                continue
+            releases.append(_release_from_api(item))
+    elif r.status_code == 404:
+        if not _repo_visible(s, timeout):
+            raise RuntimeError("Репозиторий обновлений недоступен")
+    else:
+        try:
+            r.raise_for_status()
+        except Exception as e:
+            utils.log(f"Не удалось получить список версий: {e}", "WARN")
+            raise RuntimeError(str(e)) from e
+
+    if not releases:
+        try:
+            rt = s.get(f"{TAGS_API}?per_page=100", headers=_headers(),
+                       timeout=timeout)
+            rt.raise_for_status()
+            tags = rt.json()
+        except Exception as e:
+            utils.log(f"Не удалось получить список тегов: {e}", "WARN")
+            raise RuntimeError(f"Не удалось получить список версий: {e}") from e
+        for item in tags if isinstance(tags, list) else []:
+            name = item.get("name") or ""
+            if not name:
+                continue
+            version = name.lstrip("vV")
+            releases.append(Release(
+                tag=name,
+                name=name,
+                body="",
+                url=REPO_URL + "/releases",
+                assets=[{
+                    "name": f"Fimple-Launcher-{version}.zip",
+                    "url": item.get("zipball_url") or f"{RELEASES_API}/{name}/zipball",
+                    "size": 0,
+                    "browser_download_url": "",
+                }],
+            ))
+
+    releases.sort(key=lambda rel: _vnums(rel.version), reverse=True)
+    return releases
 
 
 def _repo_visible(s, timeout: float) -> bool:
@@ -614,6 +685,15 @@ def apply_update(archive: Path, release: Release, keep_data: bool = True,
 
     entry = _apply_in_process(base, staging, archive, new_entry, release)
     return ApplyResult(entry, deferred=False)
+
+
+def write_version_file(version: str) -> None:
+    try:
+        (paths.base_dir() / "version.json").write_text(
+            json.dumps({"version": version, "updated": int(time.time())}, indent=2) + "\n",
+            encoding="utf-8")
+    except Exception as e:
+        utils.log(f"Не удалось записать version.json: {e}", "WARN")
 
 
 def relaunch(entry: Optional[Path] = None) -> None:

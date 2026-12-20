@@ -591,6 +591,7 @@ class ProgressRow(QWidget):
         self.cancel_btn.setEnabled(True)
         self.status.setText(text)
         if percent >= 0:
+            self.bar.setRange(0, 100)
             self.bar.setValue(max(0, min(100, percent)))
             self.pct.setText(f"{int(percent)}%")
         else:

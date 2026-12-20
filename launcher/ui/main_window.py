@@ -68,6 +68,24 @@ class NavButton(QFrame):
 NAV_GLYPHS = {k: g for k, g, _ in NAV}
 
 
+class VersionLabel(QLabel):
+    clicked = Signal()
+
+    def __init__(self, text: str = "", parent=None):
+        super().__init__(text, parent)
+        self.setFont(theme.ui_font(10))
+        self.setStyleSheet(f"color:{theme.TEXT_MUTED};background:transparent;")
+        self.setAlignment(Qt.AlignCenter)
+        self.setCursor(Qt.PointingHandCursor)
+
+    def mouseReleaseEvent(self, e):
+        if e.button() == Qt.LeftButton:
+            self.clicked.emit()
+            e.accept()
+            return
+        super().mouseReleaseEvent(e)
+
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -85,6 +103,11 @@ class MainWindow(QMainWindow):
         self._avatar_worker = None
         self._avatar_attempted: set[str] = set()
         self._closing = False
+        self._version_menu = None
+        self._releases_worker = None
+        self._releases_cache = None
+        self._releases_token = 0
+        self._version_target = None
 
         insts = instmod.repo().all()
         if insts:
@@ -166,9 +189,9 @@ class MainWindow(QMainWindow):
         al.addWidget(self.account_settings_btn)
         sl.addWidget(self.account_btn)
 
-        self.version_label = label(f"v{paths.app_version()}", size=10,
-                                   color=theme.TEXT_MUTED)
-        self.version_label.setAlignment(Qt.AlignCenter)
+        self.version_label = VersionLabel(f"v{paths.app_version()}")
+        self.version_label.setToolTip(self.cfg.t("version_menu_hint"))
+        self.version_label.clicked.connect(self.open_version_menu)
         sl.addWidget(self.version_label)
         root.addWidget(side)
 
@@ -233,6 +256,12 @@ class MainWindow(QMainWindow):
     def retranslate(self):
         self.cfg = get_config()
         self.setWindowTitle(self.cfg.t("app_title"))
+        self.version_label.setToolTip(self.cfg.t("version_menu_hint"))
+        if self._version_menu is not None:
+            try:
+                self._version_menu.close()
+            except Exception:
+                pass
         for key, btn in self.nav_buttons.items():
             text_key = next(t for k, _g, t in NAV if k == key)
             btn._text = self.cfg.t(text_key)
@@ -641,6 +670,161 @@ class MainWindow(QMainWindow):
 
     def _update_error(self, _e: str):
         self.update_info = None
+
+    def open_version_menu(self):
+        if self._version_menu is not None:
+            try:
+                self._version_menu.close()
+                self._version_menu.deleteLater()
+            except Exception:
+                pass
+        self._releases_token += 1
+        token = self._releases_token
+        menu = dialogs.VersionMenu(self.version_label, self)
+        self._version_menu = menu
+        menu.chosen.connect(self._on_version_chosen)
+        menu.retry.connect(self._retry_version_menu)
+        menu.open()
+        self._load_version_releases(menu, token, force=False)
+
+    def _retry_version_menu(self):
+        menu = self._version_menu
+        if menu is None:
+            return
+        self._load_version_releases(menu, self._releases_token, force=True)
+
+    def _load_version_releases(self, menu, token: int, force: bool = False):
+        if not force and self._releases_cache:
+            ts, releases = self._releases_cache
+            if releases and time.time() - ts < 300:
+                if token == self._releases_token and menu is self._version_menu:
+                    menu.show_releases(releases, paths.app_version())
+                return
+        menu.show_loading()
+
+        def work():
+            from .. import updater
+
+            return updater.fetch_releases()
+
+        self._releases_worker = background(
+            work,
+            on_result=lambda rels, m=menu, tk=token: self._releases_ready(m, tk, rels),
+            on_error=lambda e, m=menu, tk=token: self._releases_failed(m, tk, e),
+            parent=self)
+
+    def _releases_ready(self, menu, token: int, releases):
+        if token != self._releases_token or menu is not self._version_menu:
+            return
+        releases = list(releases or [])
+        self._releases_cache = (time.time(), releases)
+        menu.show_releases(releases, paths.app_version())
+
+    def _releases_failed(self, menu, token: int, error: str):
+        if token != self._releases_token or menu is not self._version_menu:
+            return
+        menu.show_error(error)
+
+    def _on_version_chosen(self, release):
+        self.choose_launcher_version(release)
+
+    def choose_launcher_version(self, release):
+        from .. import updater
+
+        current = paths.app_version()
+        if not release or release.version == current:
+            return
+        if is_alive(self.worker):
+            toast(self, self.cfg.t("version_wait"), "warning")
+            return
+        rollback = updater.compare_versions(release.version, current) < 0
+        dlg = dialogs.VersionChangeDialog(current, release, rollback=rollback, parent=self)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return
+        if rollback and not dialogs.confirm(
+                self,
+                self.cfg.t("version_rollback_warning",
+                           f"v{current}", f"v{release.version}"),
+                self.cfg.t("version_rollback_warning_title"),
+                yes_text=self.cfg.t("version_rollback_confirm"),
+                no_text=self.cfg.t("cancel"),
+                kind="warning"):
+            return
+        self._apply_launcher_version(release)
+
+    def _apply_launcher_version(self, release):
+        from .. import updater
+
+        cfg = get_config()
+        home = self.pages["home"]
+        if self.current_page != "home":
+            self.switch_page("home", force=True)
+        home.show_progress(cfg.t("version_installing", f"v{release.version}"))
+        self._version_target = release
+
+        def work(ctx):
+            archive = updater.download_release(release, ctx.progress, ctx.status)
+            return updater.apply_update(archive, release, status=ctx.status)
+
+        self.worker = background(work, on_result=self._version_change_done,
+                                 on_error=self._version_change_error, parent=self)
+        self.worker.progress.connect(self._version_change_progress)
+        self.worker.status.connect(self._version_change_status)
+
+    def _version_change_progress(self, downloaded: int, total: int, percent: int):
+        home = self.pages.get("home")
+        if home is not None:
+            home.set_progress(downloaded, total, percent)
+
+    def _version_change_status(self, text: str):
+        home = self.pages.get("home")
+        if home is not None:
+            home._status_text = text or ""
+            home.show_progress(home._status_text)
+
+    def _version_change_done(self, result):
+        from .. import updater
+
+        release = self._version_target
+        self._version_target = None
+        if release is None:
+            return
+        cfg = get_config()
+        deferred = bool(getattr(result, "deferred", False))
+        if not deferred:
+            updater.write_version_file(release.version)
+        home = self.pages.get("home")
+        if home is not None:
+            home.progress.set_done(cfg.t("version_installed", f"v{release.version}"))
+        toast(self, f"{cfg.t('version_installed', f'v{release.version}')} · "
+                    f"{cfg.t('version_restarting')}", "success", 3000)
+        QTimer.singleShot(900, lambda d=deferred: self._restart_after_version_change(d))
+
+    def _version_change_error(self, e: str):
+        self._version_target = None
+        cfg = get_config()
+        home = self.pages.get("home")
+        if home is not None:
+            home.hide_progress()
+        dialogs.error(self, str(e), cfg.t("version_failed"))
+
+    def _restart_after_version_change(self, deferred: bool):
+        from PySide6.QtWidgets import QApplication
+
+        from .. import updater
+
+        self._closing = True
+        try:
+            self.cfg.set("window_width", self.width())
+            self.cfg.set("window_height", self.height())
+            self.cfg.save()
+        except Exception:
+            pass
+        if not deferred:
+            updater.relaunch()
+        app = QApplication.instance()
+        if app is not None:
+            app.quit()
 
     def _ticker(self):
         page = self.pages.get(self.current_page)

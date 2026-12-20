@@ -3,8 +3,8 @@ from __future__ import annotations
 import webbrowser
 from typing import Callable, List, Optional, Sequence, Tuple
 
-from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QPixmap
+from PySide6.QtCore import QPoint, Qt, QTimer, Signal
+from PySide6.QtGui import QGuiApplication, QPixmap
 from PySide6.QtWidgets import (QButtonGroup, QComboBox, QDialog, QFrame, QHBoxLayout,
                                QLabel, QLineEdit, QMessageBox, QPlainTextEdit,
                                QProgressBar, QScrollArea, QSizePolicy, QVBoxLayout,
@@ -53,9 +53,11 @@ def error(parent, text: str, title_text: str = "") -> None:
 
 
 def confirm(parent, text: str, title_text: str = "", yes_text: str = "",
-            no_text: str = "") -> bool:
+            no_text: str = "", kind: str = "question") -> bool:
+    icons_map = {"info": QMessageBox.Information, "warning": QMessageBox.Warning,
+                 "error": QMessageBox.Critical, "question": QMessageBox.Question}
     box = QMessageBox(parent)
-    box.setIcon(QMessageBox.Question)
+    box.setIcon(icons_map.get(kind, QMessageBox.Question))
     box.setText(text)
     box.setWindowTitle(title_text or get_config().t("warning"))
     box.setStyleSheet(theme.stylesheet(get_config().get("accent", "blue")))
@@ -797,6 +799,324 @@ class ChooseInstanceDialog(QDialog):
     def _pick(self, inst):
         self.chosen = inst
         self.accept()
+
+
+class VersionRow(QFrame):
+    chosen = Signal(object)
+
+    def __init__(self, release, current: str, latest: str, parent=None):
+        super().__init__(parent)
+        cfg = get_config()
+        t = cfg.t
+        self.release = release
+        is_current = release.version == current
+        is_latest = bool(latest) and release.version == latest
+        self._clickable = not is_current
+        if is_current:
+            self.setObjectName("VersionRowCurrent")
+        elif is_latest:
+            self.setObjectName("VersionRowLatest")
+        else:
+            self.setObjectName("VersionRow")
+        self.setAttribute(Qt.WA_Hover, True)
+        self.setFixedHeight(44)
+        self.setCursor(Qt.PointingHandCursor if self._clickable else Qt.ArrowCursor)
+
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(11, 5, 9, 5)
+        lay.setSpacing(7)
+        ver = label(f"v{release.version}", size=13, bold=True)
+        ver.setAttribute(Qt.WA_TransparentForMouseEvents)
+        lay.addWidget(ver)
+        if is_current:
+            badge = Badge(t("version_current"), theme.accent(cfg.get("accent")))
+            badge.setAttribute(Qt.WA_TransparentForMouseEvents)
+            lay.addWidget(badge)
+        if is_latest:
+            badge = Badge(t("version_latest"), theme.SUCCESS)
+            badge.setAttribute(Qt.WA_TransparentForMouseEvents)
+            lay.addWidget(badge)
+        if release.prerelease:
+            badge = Badge(t("version_prerelease"), theme.WARNING)
+            badge.setAttribute(Qt.WA_TransparentForMouseEvents)
+            lay.addWidget(badge)
+        lay.addStretch(1)
+        if self._clickable:
+            arrow = QLabel()
+            arrow.setPixmap(icons.make_pixmap("chevron-right", theme.TEXT_MUTED, 14))
+            arrow.setAttribute(Qt.WA_TransparentForMouseEvents)
+            lay.addWidget(arrow)
+        if release.name and release.name != release.tag:
+            self.setToolTip(release.name)
+
+    def mouseReleaseEvent(self, e):
+        if self._clickable and e.button() == Qt.LeftButton:
+            self.chosen.emit(self.release)
+            e.accept()
+            return
+        super().mouseReleaseEvent(e)
+
+
+class VersionMenu(QFrame):
+    chosen = Signal(object)
+    retry = Signal()
+
+    WIDTH = 330
+    LIST_MAX = 356
+
+    def __init__(self, anchor: QWidget, parent=None):
+        super().__init__(parent)
+        cfg = get_config()
+        t = cfg.t
+        accent_name = cfg.get("accent", "blue")
+        a = theme.accent(accent_name)
+        self._anchor = anchor
+        self._rows = []
+
+        self.setWindowFlags(Qt.Popup | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setFixedWidth(self.WIDTH)
+
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        self.panel = QFrame()
+        self.panel.setObjectName("VersionMenu")
+        outer.addWidget(self.panel)
+
+        lay = QVBoxLayout(self.panel)
+        lay.setContentsMargins(10, 10, 10, 10)
+        lay.setSpacing(8)
+
+        head = QHBoxLayout()
+        head.setSpacing(8)
+        ico = QLabel()
+        ico.setPixmap(icons.make_pixmap("shield", a, 17))
+        head.addWidget(ico)
+        head.addWidget(label(t("version_menu_title"), size=13, bold=True), 1)
+        self.current_label = label(f"v{paths.app_version()}", size=11,
+                                   color=theme.TEXT_MUTED)
+        head.addWidget(self.current_label)
+        lay.addLayout(head)
+
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.scroll.setFrameShape(QFrame.NoFrame)
+        self.scroll.setStyleSheet(
+            "QScrollArea{background:transparent;border:none;}"
+            "QScrollArea > QWidget > QWidget{background:transparent;}")
+        self.inner = QWidget()
+        self.inner.setStyleSheet("background:transparent;")
+        self.list_layout = QVBoxLayout(self.inner)
+        self.list_layout.setContentsMargins(0, 0, 2, 0)
+        self.list_layout.setSpacing(4)
+        self.scroll.setWidget(self.inner)
+        self.scroll.setVisible(False)
+        lay.addWidget(self.scroll)
+
+        self.status = label(t("version_menu_loading"), obj="Hint")
+        self.status.setAlignment(Qt.AlignCenter)
+        self.status.setWordWrap(True)
+        lay.addWidget(self.status)
+
+        self.retry_btn = GhostButton(t("retry"), icon_name="refresh")
+        self.retry_btn.clicked.connect(self.retry.emit)
+        self.retry_btn.setVisible(False)
+        lay.addWidget(self.retry_btn, 0, Qt.AlignHCenter)
+
+        success_bg = f"rgba(34, 197, 94, 0.12)"
+        self.setStyleSheet(theme.stylesheet(accent_name) + f"""
+        #VersionMenu {{
+            background: {theme.CARD};
+            border: 1px solid {theme.BORDER_LIGHT};
+            border-radius: {theme.RADIUS_PANEL}px;
+        }}
+        #VersionRow {{
+            background: transparent;
+            border: 1px solid transparent;
+            border-radius: 10px;
+        }}
+        #VersionRow:hover {{
+            background: {theme.CARD_HOVER};
+            border-color: {theme.BORDER_LIGHT};
+        }}
+        #VersionRowLatest {{
+            background: {success_bg};
+            border: 1px solid {theme.mix(theme.SUCCESS, theme.BORDER, 0.45)};
+            border-radius: 10px;
+        }}
+        #VersionRowLatest:hover {{
+            background: rgba(34, 197, 94, 0.20);
+            border-color: {theme.SUCCESS};
+        }}
+        #VersionRowCurrent {{
+            background: {theme.accent_soft(accent_name, 48)};
+            border: 1px solid {a};
+            border-radius: 10px;
+        }}
+        #VersionRowCurrent:hover {{
+            background: {theme.accent_soft(accent_name, 64)};
+        }}
+        """)
+
+    def open(self) -> None:
+        self.show_loading()
+        self._place()
+        self.show()
+        self.raise_()
+
+    def _place(self) -> None:
+        self.adjustSize()
+        anchor = self._anchor
+        if anchor is None:
+            return
+        pos = anchor.mapToGlobal(QPoint(0, 0))
+        screen = QGuiApplication.screenAt(pos) or QGuiApplication.primaryScreen()
+        if screen is None:
+            return
+        geo = screen.availableGeometry()
+        x = pos.x()
+        y = pos.y() - self.height() - 6
+        if y < geo.top() + 8:
+            y = pos.y() + anchor.height() + 6
+        x = max(geo.left() + 8, min(x, geo.right() - self.width() - 8))
+        y = max(geo.top() + 8, min(y, geo.bottom() - self.height() - 8))
+        self.move(x, y)
+
+    def _clear(self) -> None:
+        self._rows = []
+        while self.list_layout.count():
+            item = self.list_layout.takeAt(0)
+            w = item.widget()
+            if w is not None:
+                w.setParent(None)
+                w.deleteLater()
+
+    def show_loading(self) -> None:
+        self._clear()
+        self.scroll.setVisible(False)
+        self.status.setText(get_config().t("version_menu_loading"))
+        self.status.setVisible(True)
+        self.status.setToolTip("")
+        self.retry_btn.setVisible(False)
+        self._place()
+
+    def show_error(self, message: str = "") -> None:
+        self._clear()
+        self.scroll.setVisible(False)
+        self.status.setText(get_config().t("version_menu_error"))
+        self.status.setVisible(True)
+        self.status.setToolTip((message or "").splitlines()[0][:240])
+        self.retry_btn.setVisible(True)
+        self._place()
+
+    def show_releases(self, releases, current: str) -> None:
+        from .. import updater
+        from ..updater import Release
+
+        cfg = get_config()
+        t = cfg.t
+        self._clear()
+        releases = list(releases or [])
+        latest_rel = next((r for r in releases if not r.prerelease),
+                          releases[0] if releases else None)
+        latest = latest_rel.version if latest_rel else ""
+        if current and not any(r.version == current for r in releases):
+            releases.append(Release(tag=current, name=current, body="", url=""))
+            releases.sort(key=lambda r: updater._vnums(r.version), reverse=True)
+
+        if not releases:
+            self.scroll.setVisible(False)
+            self.status.setText(t("version_menu_empty"))
+            self.status.setVisible(True)
+            self.status.setToolTip("")
+            self.retry_btn.setVisible(True)
+            self._place()
+            return
+
+        self.current_label.setText(f"v{current}" if current else "")
+        for rel in releases:
+            row = VersionRow(rel, current, latest, self.inner)
+            row.chosen.connect(self._choose)
+            self.list_layout.addWidget(row)
+            self._rows.append(row)
+        self.list_layout.addStretch(1)
+
+        rows = len(releases)
+        content_h = rows * 44 + max(0, rows - 1) * 4 + 4
+        self.scroll.setFixedHeight(min(max(content_h, 48), self.LIST_MAX))
+        self.scroll.setVisible(True)
+        self.status.setVisible(False)
+        self.retry_btn.setVisible(False)
+        self._place()
+
+    def _choose(self, release) -> None:
+        self.close()
+        self.chosen.emit(release)
+
+
+class VersionChangeDialog(QDialog):
+    def __init__(self, current: str, release, rollback: bool = False, parent=None):
+        super().__init__(parent)
+        cfg = get_config()
+        t = cfg.t
+        accent_name = cfg.get("accent", "blue")
+        accent = theme.accent(accent_name)
+        self.release = release
+        self.rollback = rollback
+
+        title_text = (t("version_rollback_to", f"v{release.version}") if rollback
+                      else t("update_to", f"v{release.version}"))
+        self.setWindowTitle(title_text)
+        self.setModal(True)
+        self.setFixedWidth(520)
+        self.setStyleSheet(theme.stylesheet(accent_name))
+
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(24, 20, 24, 18)
+        lay.setSpacing(12)
+
+        head = QHBoxLayout()
+        head.setSpacing(10)
+        color = theme.WARNING if rollback else accent
+        ico = QLabel()
+        ico.setPixmap(icons.make_pixmap("download" if rollback else "upload", color, 30))
+        head.addWidget(ico)
+        box = QVBoxLayout()
+        box.setSpacing(2)
+        box.addWidget(label(title_text, size=18, bold=True))
+        box.addWidget(label(t("update_current", f"v{current}"), obj="Hint"))
+        head.addLayout(box)
+        head.addStretch(1)
+        asset = release.pick_asset()
+        size = int(asset.get("size") or 0) if asset else 0
+        if size:
+            from .. import utils as _utils
+
+            head.addWidget(Badge(f"↓ {_utils.human_size(size)}", theme.TEXT_MUTED))
+        if release.prerelease:
+            head.addWidget(Badge(t("version_prerelease"), theme.WARNING))
+        lay.addLayout(head)
+
+        lay.addWidget(label(t("version_keep_data"), obj="Hint"))
+
+        if release.body:
+            notes = QPlainTextEdit(release.body[:2000])
+            notes.setReadOnly(True)
+            notes.setFixedHeight(150)
+            notes.setFont(theme.mono_font(11))
+            lay.addWidget(notes)
+
+        row = QHBoxLayout()
+        cancel = GhostButton(t("cancel"))
+        confirm = PrimaryButton(t("version_rollback") if rollback
+                                else t("version_update"))
+        row.addStretch(1)
+        row.addWidget(cancel)
+        row.addWidget(confirm)
+        lay.addLayout(row)
+        cancel.clicked.connect(self.reject)
+        confirm.clicked.connect(self.accept)
 
 
 class UpdateDialog(QDialog):
