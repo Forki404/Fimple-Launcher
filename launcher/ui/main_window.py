@@ -535,6 +535,8 @@ class MainWindow(QMainWindow):
         from .. import modrinth
         home = self.pages["home"]
         home.show_progress(self.cfg.t("mods_searching"))
+        moddable = ("fabric", "forge", "neoforge", "quilt")
+        inst_loaders = [inst.loader] if inst.loader in moddable else []
 
         def work(ctx):
             versions = modrinth.versions(project_id)
@@ -544,11 +546,10 @@ class MainWindow(QMainWindow):
                     target = v
                     break
             if target is None:
-                loaders = [inst.loader] if inst.is_fabric_like else ["fabric", "forge"]
-                target = modrinth.best_version(project_id, loaders, inst.base_mc)
+                target = modrinth.best_version(project_id, inst_loaders, inst.base_mc)
             if target is None:
                 raise RuntimeError("Версия мода не найдена")
-            loaders = [inst.loader] if inst.is_fabric_like else ["fabric", "forge"]
+            loaders = inst_loaders or list(target.loaders)
             return modrinth.install_mod(inst.path, target, ctx.progress, True,
                                         loaders, inst.base_mc)
 

@@ -13,9 +13,9 @@ from PySide6.QtWidgets import (QButtonGroup, QComboBox, QDialog, QFrame, QHBoxLa
 from .. import appicon, modrinth, paths
 from ..config import get_config
 from . import icons, theme
-from .widgets import (Badge, Card, Chip, ElidedLabel, FlatCard, GhostButton, IconButton,
-                      PrimaryButton, ScrollArea, SearchBox, label, network_image,
-                      round_pixmap, spacer, title)
+from .widgets import (Badge, Card, Chip, ComboBox, ElidedLabel, FlatCard, GhostButton,
+                      IconButton, PrimaryButton, ScrollArea, SearchBox, label,
+                      network_image, round_pixmap, spacer, title)
 
 
 def _apply(parent: QWidget) -> None:
@@ -536,14 +536,18 @@ class ModVersionsDialog(QDialog):
                  game_version: str = "", parent=None):
         super().__init__(parent)
         self.project = project
-        self.loaders = list(loaders)
-        self.game_version = game_version
+        self.loaders = [l for l in loaders if l]
+        self.game_version = game_version or ""
         self._versions: List[modrinth.ModVersion] = []
+        self._compatible: List[modrinth.ModVersion] = []
+        self._current: Optional[modrinth.ModVersion] = None
         t = get_config().t
+        accent = get_config().get("accent", "blue")
         self.setWindowTitle(project.title)
         self.setModal(True)
-        self.resize(720, 560)
-        self.setStyleSheet(theme.stylesheet(get_config().get("accent", "blue")))
+        self.setFixedWidth(660)
+        self.resize(660, 470)
+        self.setStyleSheet(theme.stylesheet(accent))
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(20, 18, 20, 16)
@@ -555,16 +559,17 @@ class ModVersionsDialog(QDialog):
             head.addWidget(network_image(project.icon, 52))
         else:
             box_icon = QLabel()
-            box_icon.setPixmap(icons.make_pixmap("package", theme.accent(
-                get_config().get("accent")), 46))
+            box_icon.setPixmap(icons.make_pixmap("package", theme.accent(accent), 46))
             box_icon.setFixedSize(52, 52)
             head.addWidget(box_icon)
         info_box = QVBoxLayout()
         info_box.setSpacing(3)
-        t1 = ElidedLabel(project.title, size=19, bold=True)
-        info_box.addWidget(t1)
+        info_box.addWidget(ElidedLabel(project.title, size=19, bold=True))
         if project.description:
-            d = label(project.description, obj="Hint", wrap=True)
+            desc = project.description.strip()
+            if len(desc) > 240:
+                desc = desc[:239].rstrip() + "…"
+            d = label(desc, obj="Hint", wrap=True)
             d.setMaximumWidth(520)
             info_box.addWidget(d)
         meta = QHBoxLayout()
@@ -580,78 +585,175 @@ class ModVersionsDialog(QDialog):
         lay.addLayout(head)
         lay.addWidget(_divider())
 
-        self.list_w = QScrollArea()
-        self.list_w.setWidgetResizable(True)
-        self.inner = QWidget()
-        self.inner_lay = QVBoxLayout(self.inner)
-        self.inner_lay.setContentsMargins(0, 0, 0, 0)
-        self.inner_lay.setSpacing(8)
-        self.list_w.setWidget(self.inner)
-        lay.addWidget(self.list_w, 1)
+        target_card = FlatCard()
+        target_row = QHBoxLayout(target_card)
+        target_row.setContentsMargins(12, 9, 12, 9)
+        target_row.setSpacing(8)
+        target_row.addWidget(label(t("enter_version"), obj="Dim"))
+        target_row.addWidget(Badge(
+            self.game_version or "—",
+            theme.accent(accent) if self.game_version else theme.TEXT_MUTED))
+        target_row.addSpacing(10)
+        target_row.addWidget(label(t("loader"), obj="Dim"))
+        if self.loaders:
+            for loader in self.loaders:
+                target_row.addWidget(Badge(self._loader_label(loader), theme.INFO))
+        else:
+            target_row.addWidget(Badge("—", theme.TEXT_MUTED))
+        target_row.addStretch(1)
+        lay.addWidget(target_card)
 
+        pick = QHBoxLayout()
+        pick.setSpacing(10)
+        pick.addWidget(label(t("mod_version"), size=13, bold=True))
+        self.version_combo = ComboBox()
+        self.version_combo.setMinimumHeight(36)
+        self.version_combo.setMaxVisibleItems(16)
+        self.version_combo.setEnabled(False)
+        self.version_combo.currentIndexChanged.connect(self._on_version_changed)
+        pick.addWidget(self.version_combo, 1)
+        lay.addLayout(pick)
+
+        self.details = FlatCard()
+        dl = QVBoxLayout(self.details)
+        dl.setContentsMargins(14, 11, 14, 12)
+        dl.setSpacing(6)
+        top = QHBoxLayout()
+        top.setSpacing(8)
+        self.detail_name = ElidedLabel("", size=15, bold=True)
+        top.addWidget(self.detail_name, 1)
+        self.detail_type = Badge("")
+        top.addWidget(self.detail_type)
+        self.detail_downloads = Badge("", theme.TEXT_MUTED)
+        top.addWidget(self.detail_downloads)
+        dl.addLayout(top)
+        self.detail_file = ElidedLabel("", size=12, color=theme.TEXT_DIM)
+        dl.addWidget(self.detail_file)
+        self.detail_mc = ElidedLabel("", size=12, color=theme.TEXT_DIM)
+        dl.addWidget(self.detail_mc)
+        self.detail_loaders = ElidedLabel("", size=12, color=theme.TEXT_DIM)
+        dl.addWidget(self.detail_loaders)
+        self.detail_deps = ElidedLabel("", size=12, color=theme.TEXT_DIM)
+        dl.addWidget(self.detail_deps)
+        self.details.setVisible(False)
+        lay.addWidget(self.details)
+        lay.addStretch(1)
+
+        bottom = QHBoxLayout()
+        bottom.setSpacing(8)
         self.status = label(t("downloading"), obj="Hint")
-        lay.addWidget(self.status)
+        bottom.addWidget(self.status, 1)
+        cancel = GhostButton(t("cancel"))
+        cancel.clicked.connect(self.reject)
+        bottom.addWidget(cancel)
+        self.install_btn = PrimaryButton(t("install_mod"))
+        self.install_btn.setMinimumWidth(130)
+        self.install_btn.setIcon(icons.make_icon("download", "#ffffff", 15))
+        self.install_btn.setEnabled(False)
+        self.install_btn.clicked.connect(self._install)
+        bottom.addWidget(self.install_btn)
+        lay.addLayout(bottom)
 
         self._load()
+
+    def _loader_label(self, loader: str) -> str:
+        t = get_config().t
+        key = f"loader_{loader}"
+        text = t(key)
+        return text if text != key else loader.capitalize()
+
+    def _target_text(self) -> str:
+        parts = []
+        if self.game_version:
+            parts.append(f"Minecraft {self.game_version}")
+        if self.loaders:
+            parts.append(", ".join(self._loader_label(l) for l in self.loaders))
+        return " · ".join(parts) or "—"
+
+    def _type_text(self, version_type: str) -> str:
+        t = get_config().t
+        key = f"version_type_{version_type}"
+        text = t(key)
+        return text if text != key else version_type.capitalize()
+
+    def _combo_text(self, v: modrinth.ModVersion) -> str:
+        if v.version_type == "release":
+            return v.version_number
+        return f"{v.version_number} · {self._type_text(v.version_type)}"
 
     def _load(self):
         from ..workers import background
 
+        self.status.setText(get_config().t("downloading"))
+
         def work():
-            self._versions = modrinth.versions(self.project.id)
-            return self._versions
+            return modrinth.versions(self.project.id)
 
         self.worker = background(work, on_result=self._fill, on_error=self._err)
-        self.status.setText(get_config().t("downloading"))
 
     def _err(self, e: str):
         self.status.setText(f"{get_config().t('mods_error')}: {e}")
 
-    def _fill(self, _res=None):
+    def _fill(self, versions=None):
         t = get_config().t
-        while self.inner_lay.count():
-            item = self.inner_lay.takeAt(0)
-            w = item.widget()
-            if w:
-                w.deleteLater()
-        if not self._versions:
-            self.status.setText(t("empty_search"))
+        self._versions = list(versions or [])
+        self._compatible = modrinth.compatible_versions(
+            self._versions, self.loaders, self.game_version)
+        self.version_combo.blockSignals(True)
+        self.version_combo.clear()
+        for v in self._compatible:
+            self.version_combo.addItem(self._combo_text(v), v.id)
+        self.version_combo.blockSignals(False)
+        if not self._compatible:
+            self.details.setVisible(False)
+            self.install_btn.setEnabled(False)
+            self.version_combo.setEnabled(False)
+            self.status.setText(t("no_compatible_versions", self._target_text()))
             return
-        for v in self._versions:
-            self.inner_lay.addWidget(self._row(v))
-        self.status.setText(t("search_results", len(self._versions)))
+        default_idx = next(
+            (i for i, v in enumerate(self._compatible) if v.version_type == "release"), 0)
+        self.version_combo.setCurrentIndex(default_idx)
+        self.version_combo.setEnabled(True)
+        self.install_btn.setEnabled(True)
+        self.details.setVisible(True)
+        self._on_version_changed(self.version_combo.currentIndex())
+        self.status.setText(t("versions_available", len(self._compatible)))
 
-    def _row(self, v: modrinth.ModVersion) -> QWidget:
+    def _on_version_changed(self, idx: int):
+        if idx < 0 or idx >= len(self._compatible):
+            self._current = None
+            self.install_btn.setEnabled(False)
+            return
+        v = self._compatible[idx]
+        self._current = v
+        self.install_btn.setEnabled(True)
         t = get_config().t
-        card = FlatCard()
-        lay = QHBoxLayout(card)
-        lay.setContentsMargins(14, 10, 12, 10)
-        lay.setSpacing(12)
-        box = QVBoxLayout()
-        box.setSpacing(4)
-        top = QHBoxLayout()
-        top.setSpacing(8)
-        top.addWidget(ElidedLabel(v.version_number, size=14, bold=True))
-        top.addWidget(Badge(v.version_type, theme.WARNING if v.version_type != "release"
-                            else theme.SUCCESS))
-        if set(v.loaders) & set(self.loaders):
-            top.addWidget(Badge(t("ok"), theme.SUCCESS))
-        top.addStretch(1)
-        box.addLayout(top)
-        box.addWidget(label(v.mc_text(), obj="Hint"))
+        self.detail_name.setText(v.version_number)
+        self.detail_type.setText(self._type_text(v.version_type))
+        self.detail_type.set_color(
+            theme.WARNING if v.version_type != "release" else theme.SUCCESS)
+        self.detail_downloads.setText(f"↓ {v.downloads_text()}")
+        f = v.file or {}
+        fname = f.get("filename", "—")
+        self.detail_file.setText(f"{t('file')}: {fname}")
+        self.detail_file.setToolTip(f.get("filename", ""))
+        full_mc = ", ".join(v.game_versions) or "—"
+        self.detail_mc.setText(f"{t('game_versions')}: {v.mc_text() or '—'}")
+        self.detail_mc.setToolTip(full_mc)
+        loaders_text = ", ".join(self._loader_label(l) for l in v.loaders) or \
+            v.loader_text() or "—"
+        self.detail_loaders.setText(f"{t('loaders')}: {loaders_text}")
+        self.detail_loaders.setToolTip(loaders_text)
         if v.dependencies:
-            box.addWidget(label(f"{t('dependencies')}: {len(v.dependencies)}",
-                                size=11, color=theme.TEXT_MUTED))
-        lay.addLayout(box, 1)
-        btn = PrimaryButton(t("install_mod"))
-        btn.setMinimumWidth(120)
-        btn.setIcon(icons.make_icon("download", "#ffffff", 15))
-        btn.clicked.connect(lambda: self._install(v))
-        lay.addWidget(btn, 0)
-        return card
+            self.detail_deps.setText(f"{t('dependencies')}: {len(v.dependencies)}")
+            self.detail_deps.setVisible(True)
+        else:
+            self.detail_deps.setVisible(False)
 
-    def _install(self, v: modrinth.ModVersion):
-        self.installed.emit(v.project_id, v.id)
+    def _install(self):
+        if not self._current:
+            return
+        self.installed.emit(self.project.id, self._current.id)
         self.accept()
 
 

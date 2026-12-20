@@ -52,6 +52,7 @@ class ModVersion:
     downloads: int = 0
     files: List[dict] = field(default_factory=list)
     dependencies: List[dict] = field(default_factory=list)
+    date_published: str = ""
 
     @property
     def file(self) -> Optional[dict]:
@@ -66,6 +67,14 @@ class ModVersion:
         if len(gv) > 4:
             return f"{gv[0]}…{gv[-1]} ({len(gv)})"
         return ", ".join(gv)
+
+    def downloads_text(self) -> str:
+        d = self.downloads
+        if d >= 1_000_000:
+            return f"{d / 1_000_000:.1f}M"
+        if d >= 1_000:
+            return f"{d / 1_000:.0f}K"
+        return str(d)
 
 
 def _session():
@@ -150,7 +159,27 @@ def versions(project_id: str) -> List[ModVersion]:
             downloads=int(v.get("downloads") or 0),
             files=v.get("files", []),
             dependencies=v.get("dependencies", []),
+            date_published=v.get("date_published", "") or "",
         ))
+    return out
+
+
+def is_compatible(version: ModVersion, loaders: Sequence[str],
+                  game_version: str) -> bool:
+    if game_version and game_version not in version.game_versions:
+        return False
+    if loaders and not (set(version.loaders) & set(loaders)):
+        return False
+    return True
+
+
+def compatible_versions(items: Sequence[ModVersion], loaders: Sequence[str],
+                        game_version: str) -> List[ModVersion]:
+    out = [v for v in items if is_compatible(v, loaders, game_version)]
+    type_rank = {"release": 3, "beta": 2, "alpha": 1}
+    out.sort(key=lambda v: (v.date_published or "",
+                            type_rank.get(v.version_type, 0), v.downloads),
+             reverse=True)
     return out
 
 
@@ -158,14 +187,16 @@ def best_version(project_id: str, loaders: Sequence[str], game_version: str) -> 
     all_v = versions(project_id)
     if not all_v:
         return None
+    compatible = compatible_versions(all_v, loaders, game_version)
+    pool = compatible or all_v
 
     def score(v: ModVersion) -> tuple:
         loader_match = 1 if (not loaders or set(v.loaders) & set(loaders)) else 0
-        mc_match = 1 if game_version in v.game_versions else 0
+        mc_match = 1 if (not game_version or game_version in v.game_versions) else 0
         type_rank = {"release": 3, "beta": 2, "alpha": 1}.get(v.version_type, 0)
-        return (mc_match, loader_match, type_rank, v.downloads)
+        return (mc_match, loader_match, type_rank, v.date_published or "", v.downloads)
 
-    return sorted(all_v, key=score, reverse=True)[0]
+    return sorted(pool, key=score, reverse=True)[0]
 
 
 def resolve_dependencies(version: ModVersion, loaders: Sequence[str],

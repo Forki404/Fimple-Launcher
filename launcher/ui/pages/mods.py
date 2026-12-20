@@ -294,16 +294,14 @@ class ModsPage(QWidget):
             self._do_search()
 
     def _game_version(self) -> str:
-        if self.instance and not self.instance.is_fabric_like:
-            return ""
         return self.instance.base_mc if self.instance else ""
 
     def _mod_loaders(self) -> List[str]:
         if self.loader_filter:
             return [self.loader_filter]
-        if self.instance:
-            return [self.instance.loader] if self.instance.is_fabric_like else ["fabric", "forge"]
-        return ["fabric", "forge"]
+        if self.instance and self.instance.loader in dict(LOADER_FILTERS):
+            return [self.instance.loader]
+        return [key for key, _ in LOADER_FILTERS]
 
     def _do_search(self):
         from ...workers import background
