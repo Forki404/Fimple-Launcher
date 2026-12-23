@@ -28,6 +28,7 @@ class ModsPage(QWidget):
         self.query = ""
         self.loader_filter = ""
         self._search_timer: Optional[QTimer] = None
+        self._icon_worker = None
         self._build()
 
     def _build(self):
@@ -202,26 +203,61 @@ class ModsPage(QWidget):
         if self.installed_empty_hint:
             self.installed_empty_hint.setText(self.cfg.t("no_mods"))
         mods = modrinth.list_local_mods(self.instance.path)
+        meta = modrinth.load_mod_metadata(self.instance.path)
         self.installed_scroll.setVisible(bool(mods))
         self.installed_empty.setVisible(not mods)
         if not mods:
             return
+        missing = []
         for name, path, enabled in mods:
-            row = self._mod_row(name, path, enabled)
+            entry = meta.get(name)
+            if entry is None:
+                missing.append(name)
+            row = self._mod_row(name, path, enabled, modrinth.mod_icon_for(entry))
             self.installed_list.addWidget(row)
             self.installed_list.setAlignment(row, Qt.AlignTop)
         self.installed_list.addStretch(1)
+        if missing:
+            self._resolve_mod_icons()
 
-    def _mod_row(self, name: str, path, enabled: bool) -> QWidget:
+    def _resolve_mod_icons(self):
+        if not self.instance:
+            return
+        from ...workers import background, is_alive
+
+        if is_alive(self._icon_worker):
+            return
+        inst_path = self.instance.path
+
+        def work():
+            return modrinth.resolve_installed_mods(inst_path)
+
+        self._icon_worker = background(
+            work,
+            on_result=lambda meta: self._on_icons_resolved(inst_path, meta),
+            on_error=lambda e: utils.log(f"Modrinth иконки: {e}", "WARN"),
+            parent=self)
+
+    def _on_icons_resolved(self, inst_path, meta):
+        if self.instance and self.instance.path == inst_path:
+            self.render_installed()
+
+    def _mod_row(self, name: str, path, enabled: bool,
+                 icon_url: str = "") -> QWidget:
         card = FlatCard()
         lay = QHBoxLayout(card)
         lay.setContentsMargins(10, 6, 8, 6)
         lay.setSpacing(10)
         lay.setAlignment(Qt.AlignVCenter)
-        ico = QLabel()
-        ico.setPixmap(icons.make_pixmap("package",
-                                         theme.SUCCESS if enabled else theme.TEXT_MUTED, 16))
-        lay.addWidget(ico, 0, Qt.AlignVCenter)
+        icon_color = theme.SUCCESS if enabled else theme.TEXT_MUTED
+        if icon_url:
+            fallback = icons.make_pixmap("package", icon_color, 16)
+            ico = network_image(icon_url, 22, fallback=fallback)
+            lay.addWidget(ico, 0, Qt.AlignVCenter)
+        else:
+            ico = QLabel()
+            ico.setPixmap(icons.make_pixmap("package", icon_color, 16))
+            lay.addWidget(ico, 0, Qt.AlignVCenter)
         nm = ElidedLabel(name, size=12, bold=not enabled,
                          color=theme.TEXT if enabled else theme.TEXT_MUTED)
         nm.setToolTip(str(path))

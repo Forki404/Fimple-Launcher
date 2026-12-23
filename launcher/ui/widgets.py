@@ -13,6 +13,8 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QGraphicsOpacityEff
 
 from . import icons, theme
 
+_IMAGE_DATA_CACHE: dict[str, bytes] = {}
+
 
 def label(text: str = "", obj: str = "", size: int = 13, color: Optional[str] = None,
           bold: bool = False, wrap: bool = False) -> QLabel:
@@ -511,6 +513,7 @@ class _ImageLoader(QObject):
                              headers={"User-Agent": "FimpleLauncher/1.0"})
             if r.status_code == 200 and r.content:
                 data = r.content
+                _IMAGE_DATA_CACHE[url] = data
         except Exception:
             pass
         try:
@@ -542,14 +545,22 @@ class _ImageLoader(QObject):
             pass
 
 
-def network_image(url: str, size: int = 32, parent: Optional[QWidget] = None) -> QLabel:
+def network_image(url: str, size: int = 32, parent: Optional[QWidget] = None,
+                  fallback: Optional[QPixmap] = None) -> QLabel:
     lab = QLabel(parent)
     lab.setFixedSize(size, size)
     lab.setAlignment(Qt.AlignCenter)
     lab.setStyleSheet("border-radius:8px;background:transparent;")
+    if fallback is not None and not fallback.isNull():
+        lab.setPixmap(fallback)
 
     loader = _ImageLoader(lab, size)
     loader.loaded.connect(loader.apply, Qt.QueuedConnection)
+
+    cached = _IMAGE_DATA_CACHE.get(url)
+    if cached:
+        loader.apply(cached)
+        return lab
 
     import threading
 

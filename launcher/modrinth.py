@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import hashlib
 import json
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -10,6 +12,8 @@ from .config import get_config
 
 API = "https://api.modrinth.com/v2"
 HEADERS = {"User-Agent": "FimpleLauncher/1.0 (minecraft launcher)"}
+MOD_META_FILE = "modrinth_mods.json"
+_META_LOCK = threading.Lock()
 
 
 @dataclass
@@ -253,7 +257,8 @@ def download_file(file_info: dict, dest_dir: Path, progress=None) -> Path:
 
 def install_mod(inst_dir: Path, version: ModVersion, progress=None,
                 with_deps: bool = True, loaders: Sequence[str] = (),
-                game_version: str = "") -> List[Path]:
+                game_version: str = "",
+                project: Optional[Project] = None) -> List[Path]:
     mods_dir = inst_dir / "mods"
     out: List[Path] = []
     targets = [version]
@@ -263,7 +268,10 @@ def install_mod(inst_dir: Path, version: ModVersion, progress=None,
         f = v.file
         if not f:
             continue
-        out.append(download_file(f, mods_dir, progress))
+        path = download_file(f, mods_dir, progress)
+        out.append(path)
+        meta = _version_metadata(v, project if i == 0 else None)
+        update_mod_metadata(inst_dir, {path.name: meta})
     return out
 
 
@@ -273,6 +281,121 @@ def install_project(inst_dir: Path, project_id: str, loaders: Sequence[str],
     if not v:
         raise RuntimeError("Подходящая версия мода не найдена")
     return install_mod(inst_dir, v, progress, with_deps, loaders, game_version)
+
+
+def _meta_file(inst_dir: Path) -> Path:
+    return inst_dir / MOD_META_FILE
+
+
+def load_mod_metadata(inst_dir: Path) -> Dict[str, dict]:
+    data = utils.read_json(_meta_file(inst_dir), {})
+    if not isinstance(data, dict):
+        return {}
+    return {str(k): v for k, v in data.items() if isinstance(v, dict)}
+
+
+def update_mod_metadata(inst_dir: Path, updates: Dict[str, dict]) -> Dict[str, dict]:
+    if not updates:
+        return load_mod_metadata(inst_dir)
+    with _META_LOCK:
+        data = load_mod_metadata(inst_dir)
+        data.update(updates)
+        try:
+            inst_dir.mkdir(parents=True, exist_ok=True)
+            utils.write_json(_meta_file(inst_dir), data)
+        except OSError as e:
+            utils.log(f"Не удалось сохранить метаданные модов: {e}", "WARN")
+    return data
+
+
+def _version_metadata(version: ModVersion, project: Optional[Project] = None) -> dict:
+    pid = version.project_id or ""
+    icon = ""
+    title = ""
+    if project is not None and project.id == pid:
+        icon = project.icon or ""
+        title = project.title or ""
+    if not icon and pid:
+        icon = mod_icon_url(pid)
+    return {
+        "project_id": pid,
+        "icon": icon,
+        "title": title,
+        "version": version.version_number or "",
+        "version_id": version.id or "",
+    }
+
+
+def mod_icon_for(meta: Optional[dict]) -> str:
+    if not isinstance(meta, dict):
+        return ""
+    icon = str(meta.get("icon") or "").strip()
+    if icon:
+        return icon
+    pid = str(meta.get("project_id") or "").strip()
+    return mod_icon_url(pid) if pid else ""
+
+
+def _sha1(path: Path) -> str:
+    h = hashlib.sha1()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            if not chunk:
+                break
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _lookup_versions_by_hash(hashes: Sequence[str]) -> Dict[str, dict]:
+    if not hashes:
+        return {}
+    s = _session()
+    r = s.post(f"{API}/version_files",
+               json={"hashes": list(hashes), "algorithm": "sha1"},
+               timeout=20)
+    r.raise_for_status()
+    data = r.json()
+    if not isinstance(data, dict):
+        return {}
+    return {str(k).lower(): v for k, v in data.items() if isinstance(v, dict)}
+
+
+def resolve_installed_mods(inst_dir: Path) -> Dict[str, dict]:
+    meta = load_mod_metadata(inst_dir)
+    mods = list_local_mods(inst_dir)
+    missing = [(name, path) for name, path, _enabled in mods if name not in meta]
+    if not missing:
+        return meta
+
+    hashes: List[str] = []
+    by_hash: Dict[str, str] = {}
+    updates: Dict[str, dict] = {}
+    for name, path in missing:
+        try:
+            digest = _sha1(path)
+        except OSError:
+            updates[name] = {"project_id": "", "icon": "", "title": "",
+                             "version": "", "checked": True}
+            continue
+        hashes.append(digest)
+        by_hash[digest] = name
+
+    found = _lookup_versions_by_hash(hashes) if hashes else {}
+    for digest, name in by_hash.items():
+        version_data = found.get(digest)
+        if not version_data:
+            updates[name] = {"project_id": "", "icon": "", "title": "",
+                             "version": "", "checked": True}
+            continue
+        pid = str(version_data.get("project_id") or "")
+        updates[name] = {
+            "project_id": pid,
+            "icon": mod_icon_url(pid) if pid else "",
+            "title": str(version_data.get("name") or ""),
+            "version": str(version_data.get("version_number") or ""),
+            "version_id": str(version_data.get("id") or ""),
+        }
+    return update_mod_metadata(inst_dir, updates)
 
 
 def list_local_mods(inst_dir: Path) -> List[Tuple[str, Path, bool]]:
