@@ -1,4 +1,14 @@
 {
   "schema": 1,
-  "plugins": []
+  "plugins": [
+    {
+      "id": "snowfall_plugin",
+      "name": "Снегопад",
+      "version": "1.0.0",
+      "author": "Forki404",
+      "description": "Падающие снежинки поверх интерфейса лаунчера. Скорость и плотность снегопада настраиваются в разделе «Снегопад».",
+      "download": "https://raw.githubusercontent.com/Forki404/FLp-WinterVibe/main/snowfall_plugin.zip",
+      "sha256": "ed746ad1acbb860318a7a0c34de8cb259d18f0058b3e47aa6af9ac75a871782b",
+    }
+  ]
 }
