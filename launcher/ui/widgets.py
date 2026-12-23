@@ -291,7 +291,9 @@ class RoundCheckBox(QCheckBox):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing, True)
         d = self.SIZE
-        box = QRectF(0.5, (self.height() - d) / 2, d - 1, d - 1)
+        inset = 0.75
+        size = d - inset * 2
+        box = QRectF(inset, (self.height() - size) / 2, size, size)
         radius = box.width() / 2
 
         if self.isChecked():
