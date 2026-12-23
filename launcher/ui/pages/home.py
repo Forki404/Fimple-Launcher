@@ -118,6 +118,13 @@ class HomePage(QWidget):
         pl.addLayout(row)
         left.addWidget(self.play_card)
 
+        self.plugin_actions_bar = QWidget()
+        self.plugin_actions_lay = QHBoxLayout(self.plugin_actions_bar)
+        self.plugin_actions_lay.setContentsMargins(0, 0, 0, 0)
+        self.plugin_actions_lay.setSpacing(8)
+        self.plugin_actions_bar.setVisible(False)
+        left.addWidget(self.plugin_actions_bar)
+
         self.progress = ProgressRow()
         self.progress.setVisible(False)
         left.addWidget(self.progress)

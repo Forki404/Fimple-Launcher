@@ -1,0 +1,9 @@
+{
+  "id": "hello_plugin",
+  "name": "Hello Plugin",
+  "version": "1.0.0",
+  "author": "Fimple Launcher",
+  "description": "Пример плагина: добавляет кнопку на главную и раздел в настройках.",
+  "entry": "main.py",
+  "api_version": 1
+}

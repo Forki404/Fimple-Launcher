@@ -12,6 +12,7 @@ from ... import java as javamod
 from ... import paths, utils
 from ...config import ACCENTS, get_config, suggested_ram_mb, total_ram_mb
 from .. import dialogs, icons, theme
+from ..plugins_section import PluginsSection
 from ..widgets import (Avatar, Badge, Card, Chip, ComboBox, ElidedLabel, FlatCard,
                        GhostButton, IconButton, PrimaryButton, RoundCheckBox,
                        label, spacer, toast)
@@ -80,10 +81,16 @@ class SettingsPage(QWidget):
 
         self._build_accounts()
         self._build_privacy()
+        self._build_plugins()
         self._build_memory()
         self._build_behavior()
         self._build_appearance()
         self._build_paths()
+        self.plugin_sections_host = QWidget()
+        self.plugin_sections_lay = QVBoxLayout(self.plugin_sections_host)
+        self.plugin_sections_lay.setContentsMargins(0, 0, 0, 0)
+        self.plugin_sections_lay.setSpacing(14)
+        self.lay.addWidget(self.plugin_sections_host)
         self.lay.addStretch(1)
 
     def _flash_scrollbar(self, _value: int) -> None:
@@ -241,6 +248,10 @@ class SettingsPage(QWidget):
         self._render_accounts()
         self.w.refresh_all()
         toast(self, self.cfg.t("offline_created"), "success")
+
+    def _build_plugins(self):
+        self.plugins_section = PluginsSection(self.w)
+        self.lay.addWidget(self.plugins_section)
 
     def _build_memory(self):
         card = FlatCard()
@@ -510,6 +521,8 @@ class SettingsPage(QWidget):
     def refresh(self):
         self.cfg = get_config()
         self.load_values()
+        if hasattr(self, "plugins_section"):
+            self.plugins_section.refresh()
 
 
 def store_avatar(a):

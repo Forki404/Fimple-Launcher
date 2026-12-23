@@ -96,6 +96,24 @@ def temp_dir() -> Path:
     return d
 
 
+def plugins_dir() -> Path:
+    d = data_dir() / "plugins"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def plugin_data_dir(plugin_id: str | None = None) -> Path:
+    d = data_dir() / "plugin_data"
+    if plugin_id:
+        d = d / plugin_id
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def plugin_state_file() -> Path:
+    return data_dir() / "plugins_state.json"
+
+
 def app_version() -> str:
     for vf in (base_dir() / "version.json", resource_dir() / "version.json"):
         if vf.exists():

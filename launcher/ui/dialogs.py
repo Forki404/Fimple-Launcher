@@ -14,8 +14,8 @@ from .. import appicon, modrinth, paths
 from ..config import get_config
 from . import icons, theme
 from .widgets import (Badge, Card, Chip, ComboBox, ElidedLabel, FlatCard, GhostButton,
-                      IconButton, PrimaryButton, ScrollArea, SearchBox, label,
-                      network_image, round_pixmap, spacer, title)
+                      IconButton, PrimaryButton, RoundCheckBox, ScrollArea, SearchBox,
+                      label, network_image, round_pixmap, spacer, title)
 
 
 def _apply(parent: QWidget) -> None:
@@ -102,6 +102,70 @@ def text_input(parent, title_text: str, placeholder: str = "", value: str = "") 
     if dlg.exec() == QDialog.Accepted:
         return edit.text().strip() or None
     return None
+
+
+class ThirdPartyPluginDialog(QDialog):
+    """Shown before installing any plugin that is not from the official catalog."""
+
+    def __init__(self, manifest, parent=None):
+        super().__init__(parent)
+        cfg = get_config()
+        self.manifest = manifest
+        self.setWindowTitle(cfg.t("plugin_warning_title"))
+        self.setModal(True)
+        self.setMinimumWidth(540)
+        self.setStyleSheet(theme.stylesheet(cfg.get("accent", "blue")))
+
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(24, 22, 24, 20)
+        lay.setSpacing(14)
+
+        head = QHBoxLayout()
+        head.setSpacing(12)
+        ico = QLabel()
+        ico.setPixmap(icons.make_pixmap("alert", theme.WARNING, 30))
+        ico.setAlignment(Qt.AlignTop)
+        head.addWidget(ico, 0, Qt.AlignTop)
+        box = QVBoxLayout()
+        box.setSpacing(3)
+        box.addWidget(label(cfg.t("plugin_warning_header"), size=18, bold=True))
+        box.addWidget(label(
+            f"{manifest.name} · {manifest.author} · v{manifest.version}",
+            size=12, color=theme.TEXT_DIM))
+        head.addLayout(box, 1)
+        lay.addLayout(head)
+
+        card = FlatCard()
+        cl = QVBoxLayout(card)
+        cl.setContentsMargins(14, 12, 14, 12)
+        cl.setSpacing(8)
+        if manifest.description:
+            cl.addWidget(label(manifest.description, size=12, color=theme.TEXT_DIM,
+                               wrap=True))
+        warning = label(
+            cfg.t("plugin_warning_text", manifest.name, manifest.author,
+                  manifest.version),
+            size=12, color=theme.TEXT, wrap=True)
+        cl.addWidget(warning)
+        lay.addWidget(card)
+
+        self.check = RoundCheckBox(cfg.t("plugin_warning_check"))
+        lay.addWidget(self.check)
+
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        row.addStretch(1)
+        cancel = GhostButton(cfg.t("cancel"))
+        cancel.clicked.connect(self.reject)
+        row.addWidget(cancel)
+        self.continue_btn = PrimaryButton(cfg.t("plugin_warning_continue"))
+        self.continue_btn.setEnabled(False)
+        self.continue_btn.clicked.connect(self.accept)
+        row.addWidget(self.continue_btn)
+        lay.addLayout(row)
+
+        self.check.stateChanged.connect(
+            lambda _state: self.continue_btn.setEnabled(self.check.isChecked()))
 
 
 class ElyLoginDialog(QDialog):

@@ -74,6 +74,29 @@ def i_package(p: QPainter, s: float) -> None:
     p.drawLine(QPointF(s * .5, s * .26), QPointF(s * .84, s * .42))
 
 
+def i_puzzle(p: QPainter, s: float) -> None:
+    c = p.pen().color().name()
+    _pen(p, c, s * 0.075)
+    path = QPainterPath()
+    path.moveTo(s * .165, s * .29)
+    path.lineTo(s * .285, s * .29)
+    path.cubicTo(s * .255, s * .18, s * .30, s * .10, s * .405, s * .10)
+    path.cubicTo(s * .51, s * .10, s * .555, s * .18, s * .525, s * .29)
+    path.lineTo(s * .645, s * .29)
+    path.quadTo(s * .69, s * .29, s * .69, s * .335)
+    path.lineTo(s * .69, s * .465)
+    path.cubicTo(s * .805, s * .44, s * .90, s * .475, s * .90, s * .575)
+    path.cubicTo(s * .90, s * .675, s * .805, s * .71, s * .69, s * .685)
+    path.lineTo(s * .69, s * .815)
+    path.quadTo(s * .69, s * .86, s * .645, s * .86)
+    path.lineTo(s * .165, s * .86)
+    path.quadTo(s * .12, s * .86, s * .12, s * .815)
+    path.lineTo(s * .12, s * .335)
+    path.quadTo(s * .12, s * .29, s * .165, s * .29)
+    path.closeSubpath()
+    p.drawPath(path)
+
+
 def i_coffee(p: QPainter, s: float) -> None:
     c = p.pen().color().name()
     _pen(p, c, s * 0.075)
@@ -408,6 +431,7 @@ ICONS: Dict[str, Painter] = {
     "home": i_home,
     "cube": i_cube,
     "package": i_package,
+    "puzzle": i_puzzle,
     "coffee": i_coffee,
     "gear": i_gear,
     "terminal": i_terminal,

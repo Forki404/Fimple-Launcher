@@ -15,6 +15,7 @@ from .. import instances as instmod
 from .. import java as javamod
 from .. import paths, utils
 from ..config import get_config
+from ..plugins import PluginManager
 from ..workers import background, is_alive
 from . import dialogs, icons, shortcuts, theme
 from .pages import (HomePage, InstancesPage, JavaPage, LogsPage, ModsPage, SettingsPage)
@@ -108,6 +109,7 @@ class MainWindow(QMainWindow):
         self._releases_cache = None
         self._releases_token = 0
         self._version_target = None
+        self.plugins = PluginManager(self)
 
         insts = instmod.repo().all()
         if insts:
@@ -123,8 +125,11 @@ class MainWindow(QMainWindow):
         self.apply_theme()
         self.switch_page("home")
         self._build_shortcuts()
+        self.plugins.load_enabled()
         self._refresh_account_badge()
 
+        QTimer.singleShot(0, lambda: self.plugins.emit_event(
+            "launcher_ready", {"version": paths.app_version()}))
         QTimer.singleShot(0, self._ensure_java_scan)
         QTimer.singleShot(400, self._post_start)
         QTimer.singleShot(1500, self._ticker)
@@ -286,6 +291,7 @@ class MainWindow(QMainWindow):
         self.switch_page(self.current_page, force=True)
         self.refresh_all()
         self.apply_theme()
+        self.plugins.rebind_ui()
 
     def _make_page(self, key: str) -> QWidget:
         if key == "home":
@@ -316,6 +322,8 @@ class MainWindow(QMainWindow):
             page.refresh()
         if key == "mods":
             page.set_instance(self.selected_instance())
+        if hasattr(self, "plugins"):
+            self.plugins.emit_event("page_changed", {"page": key})
 
     def current_id(self) -> Optional[str]:
         return self.selected_id
@@ -533,6 +541,8 @@ class MainWindow(QMainWindow):
             self.showMinimized()
         self.refresh_all()
         self.switch_page("home", force=True)
+        self.plugins.emit_event("instance_launched",
+                                self.plugins.instance_payload(inst))
         toast(self, f"{cfg.t('launching')}… {inst.id}", "success")
 
     def _on_game_log(self, line: str):
@@ -544,12 +554,17 @@ class MainWindow(QMainWindow):
                 utils.log(f"[MC] {line}", "INFO")
 
     def _on_game_exit(self, seconds: float):
+        inst = self.running_instance
         self.running_instance = None
         if hasattr(self, "pages"):
             page = self.pages.get("logs")
             if page:
                 page.append_game(f"— {self.cfg.t('done')} "
                                  f"({utils.format_playtime(seconds)}) —")
+        if inst is not None and hasattr(self, "plugins"):
+            payload = self.plugins.instance_payload(inst)
+            payload["seconds"] = seconds
+            self.plugins.emit_event("instance_exited", payload)
         if self.current_page in ("home", "instances"):
             self.refresh_all()
 
@@ -862,6 +877,10 @@ class MainWindow(QMainWindow):
                 self._closing = False
                 e.ignore()
                 return
+        try:
+            self.plugins.unload_all()
+        except Exception as exc:
+            utils.log(f"Выгрузка плагинов: {exc}", "WARN")
         super().closeEvent(e)
 
     def restart(self):

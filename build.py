@@ -18,6 +18,7 @@ BANNER_FILE = ROOT / "icon.png"
 ELY_LOGO_FILENAMES = ("elyby_logo.png", "elyby_logo.webp", "elyby_logo.jpg",
                       "elyby_logo.jpeg")
 JAR_FILE = ROOT / "Minecraft" / "authlib-injector-1.2.7.jar"
+CATALOG_FILE = ROOT / "catalog" / "plugins.json"
 DIST_DIR = ROOT / "dist"
 BUILD_DIR = ROOT / "build"
 SPEC_DIR = BUILD_DIR / "spec"
@@ -117,6 +118,8 @@ def build_executable(version: str, onefile: bool, icon: Path) -> Path:
     ]
     if BANNER_FILE.is_file():
         command += ["--add-data", f"{BANNER_FILE}{os.pathsep}."]
+    if CATALOG_FILE.is_file():
+        command += ["--add-data", f"{CATALOG_FILE}{os.pathsep}catalog"]
     for folder, dest in ((ROOT, "."), (ROOT / "assets", "assets")):
         for name in ELY_LOGO_FILENAMES:
             logo = folder / name
