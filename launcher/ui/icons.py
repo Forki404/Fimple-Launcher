@@ -116,7 +116,12 @@ def i_gear(p: QPainter, s: float) -> None:
     for i in range(teeth * 2):
         a0 = math.pi * i / teeth
         r_out = s * 0.38 if i % 2 == 0 else s * 0.31
-        path.lineTo(s * .5 + math.cos(a0) * r_out, s * .5 + math.sin(a0) * r_out)
+        x = s * .5 + math.cos(a0) * r_out
+        y = s * .5 + math.sin(a0) * r_out
+        if i == 0:
+            path.moveTo(x, y)
+        else:
+            path.lineTo(x, y)
     path.closeSubpath()
     _pen(p, c, s * 0.075)
     p.drawPath(path)
