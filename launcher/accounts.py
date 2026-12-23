@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -201,6 +202,38 @@ class AccountStore:
             except Exception:
                 pass
         return target if target.exists() else None
+
+
+def mask_account_text(text: str) -> str:
+    """Mask nicknames and UUIDs of every saved account inside a text."""
+    cfg = get_config()
+    if not cfg.streamer_mode or not text:
+        return text
+    tokens = set()
+    for a in cfg.get("accounts") or []:
+        username = str(a.get("username") or "").strip()
+        if username:
+            tokens.add(username)
+        uid = str(a.get("uuid") or "").strip()
+        if uid:
+            tokens.add(uid)
+            compact = uid.replace("-", "")
+            if compact:
+                tokens.add(compact)
+                if len(compact) == 32:
+                    tokens.add(f"{compact[:8]}-{compact[8:12]}-{compact[12:16]}-"
+                               f"{compact[16:20]}-{compact[20:32]}")
+    nickname = str(cfg.get("nickname") or "").strip()
+    if nickname:
+        tokens.add(nickname)
+    if not tokens:
+        return text
+    pattern = re.compile(
+        r"(?<!\w)(?:" + "|".join(re.escape(t) for t in sorted(
+            tokens, key=len, reverse=True)) + r")(?!\w)",
+        re.IGNORECASE,
+    )
+    return pattern.sub(lambda m: "*" * len(m.group(0)), text)
 
 
 def store() -> AccountStore:

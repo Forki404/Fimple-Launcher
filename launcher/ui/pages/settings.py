@@ -79,6 +79,7 @@ class SettingsPage(QWidget):
         bar.valueChanged.connect(self._flash_scrollbar)
 
         self._build_accounts()
+        self._build_privacy()
         self._build_memory()
         self._build_behavior()
         self._build_appearance()
@@ -135,6 +136,22 @@ class SettingsPage(QWidget):
         v.addWidget(self.accounts_empty)
         self.lay.addWidget(card)
 
+    def _build_privacy(self):
+        card = FlatCard()
+        v = QVBoxLayout(card)
+        v.setContentsMargins(14, 11, 14, 12)
+        v.setSpacing(10)
+        head = QHBoxLayout()
+        ico = QLabel()
+        ico.setPixmap(icons.make_pixmap("shield", theme.accent(self.cfg.get("accent")), 20))
+        head.addWidget(ico)
+        head.addWidget(label(self.cfg.t("sec_privacy"), size=15, bold=True))
+        head.addStretch(1)
+        v.addLayout(head)
+        self.chk_streamer = self._check(v, "streamer_mode", self._save_bool)
+        self.chk_streamer.setToolTip(self.cfg.t("streamer_mode_hint"))
+        self.lay.addWidget(card)
+
     def _render_accounts(self):
         while self.accounts_lay.count():
             item = self.accounts_lay.takeAt(0)
@@ -155,8 +172,9 @@ class SettingsPage(QWidget):
         h = QHBoxLayout(row)
         h.setContentsMargins(10, 7, 8, 7)
         h.setSpacing(11)
+        display_name = self.cfg.mask_text(a.username)
         avatar = Avatar(34)
-        avatar.set_name(a.username)
+        avatar.set_name(display_name)
         path = store_avatar(a)
         if path:
             avatar.set_image(path)
@@ -165,13 +183,14 @@ class SettingsPage(QWidget):
         box.setSpacing(2)
         top = QHBoxLayout()
         top.setSpacing(7)
-        top.addWidget(label(a.username, size=13, bold=True))
+        top.addWidget(label(display_name, size=13, bold=True))
         top.addWidget(Badge("Ely.by" if a.type == "ely" else "offline",
                             theme.SUCCESS if a.type == "ely" else theme.TEXT_MUTED,
                             compact=True))
         top.addStretch(1)
         box.addLayout(top)
-        box.addWidget(ElidedLabel(a.uuid[:32], size=11, color=theme.TEXT_MUTED))
+        box.addWidget(ElidedLabel(self.cfg.mask_text(a.uuid[:32]), size=11,
+                                  color=theme.TEXT_MUTED))
         h.addLayout(box, 1)
         if current and current.id == a.id:
             h.addWidget(Badge("✓", theme.SUCCESS))
@@ -189,10 +208,12 @@ class SettingsPage(QWidget):
         accmod.store().select(a.id)
         self._render_accounts()
         self.w.refresh_all()
-        toast(self, f"{self.cfg.t('accounts')}: {a.username}", "success")
+        toast(self, f"{self.cfg.t('accounts')}: {self.cfg.mask_text(a.username)}",
+              "success")
 
     def _remove_account(self, a):
-        if not dialogs.confirm(self, f"{self.cfg.t('delete_instance')}: {a.username}?",
+        name = self.cfg.mask_text(a.username)
+        if not dialogs.confirm(self, f"{self.cfg.t('delete_instance')}: {name}?",
                                self.cfg.t("accounts")):
             return
         accmod.store().remove(a.id)
@@ -204,14 +225,16 @@ class SettingsPage(QWidget):
         if dlg.exec() and dlg.result_account:
             self._render_accounts()
             self.w.refresh_all()
-            toast(self, self.cfg.t("ely_success", dlg.result_account.username), "success")
+            toast(self, self.cfg.t("ely_success",
+                                   self.cfg.mask_text(dlg.result_account.username)),
+                  "success")
         else:
             self.w.workers.shutdown()
 
     def _add_offline(self):
+        default = "" if self.cfg.streamer_mode else (self.cfg.get("nickname") or "Player")
         nick = dialogs.text_input(self, self.cfg.t("add_offline"),
-                                  self.cfg.t("username"),
-                                  self.cfg.get("nickname") or "Player")
+                                  self.cfg.t("username"), default)
         if not nick:
             return
         accmod.store().add_offline(nick)
@@ -332,6 +355,9 @@ class SettingsPage(QWidget):
             return
         self.cfg.set(key, value)
         self.cfg.save()
+        if key == "streamer_mode":
+            self._render_accounts()
+            self.w.refresh_all()
 
     def _build_appearance(self):
         card = FlatCard()
@@ -470,6 +496,7 @@ class SettingsPage(QWidget):
         self.chk_auto_play.setChecked(bool(cfg.get("auto_play", False)))
         self.chk_updates.setChecked(bool(cfg.get("check_updates", True)))
         self.chk_java.setChecked(bool(cfg.get("check_java", True)))
+        self.chk_streamer.setChecked(bool(cfg.get("streamer_mode", False)))
 
         idx = self.lang_combo.findData(cfg.lang)
         if idx >= 0:

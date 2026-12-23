@@ -7,6 +7,7 @@ from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (QHBoxLayout, QLabel, QPlainTextEdit, QSplitter, QVBoxLayout,
                                QWidget)
 
+from ... import accounts as accmod
 from ... import paths, utils
 from ...config import get_config
 from .. import icons, theme
@@ -19,6 +20,7 @@ class LogsPage(QWidget):
         super().__init__()
         self.w = window
         self.cfg = get_config()
+        self._console_lines: list[str] = []
         self._build()
 
     def _build(self):
@@ -97,27 +99,38 @@ class LogsPage(QWidget):
         if log_file.exists():
             try:
                 lines = log_file.read_text(encoding="utf-8", errors="ignore").splitlines()
-                text = "\n".join(lines[-500:])
+                text = accmod.mask_account_text("\n".join(lines[-500:]))
             except Exception:
                 text = ""
         if text.strip() and text.strip() != self.output.toPlainText():
             self.output.setPlainText(text)
             self.output.verticalScrollBar().setValue(
                 self.output.verticalScrollBar().maximum())
+        self._render_console()
         self.subtitle.setText(log_file.name)
         self.subtitle.setToolTip(str(log_file))
 
     def append(self, line: str) -> None:
-        self.output.appendPlainText(line)
+        self.output.appendPlainText(accmod.mask_account_text(line))
         self.output.verticalScrollBar().setValue(self.output.verticalScrollBar().maximum())
 
     def append_game(self, line: str) -> None:
-        self.console.appendPlainText(line)
+        self._console_lines.append(line)
+        self.console.appendPlainText(accmod.mask_account_text(line))
         self.console.verticalScrollBar().setValue(self.console.verticalScrollBar().maximum())
         if not self.console_card.isVisible():
             self.console_card.setVisible(True)
 
+    def _render_console(self) -> None:
+        text = "\n".join(accmod.mask_account_text(line)
+                         for line in self._console_lines)
+        if text != self.console.toPlainText():
+            self.console.setPlainText(text)
+            self.console.verticalScrollBar().setValue(
+                self.console.verticalScrollBar().maximum())
+
     def clear_console(self) -> None:
+        self._console_lines.clear()
         self.console.clear()
         self.console_card.setVisible(False)
 

@@ -250,8 +250,9 @@ class HomePage(QWidget):
     def refresh(self):
         cfg = get_config()
         self.cfg = cfg
-        self.hello.setText(f"Привет, {cfg.get('nickname') or 'Player'}" if cfg.lang == "ru"
-                           else f"Hello, {cfg.get('nickname') or 'Player'}")
+        name = cfg.mask_text(cfg.get("nickname") or "Player")
+        self.hello.setText(f"Привет, {name}" if cfg.lang == "ru"
+                           else f"Hello, {name}")
         self.subtitle.setText(cfg.random_tip())
         self.tip_text.setText(cfg.random_tip())
         self.tip.setVisible(True)

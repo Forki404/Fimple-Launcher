@@ -113,6 +113,9 @@ TRANSLATIONS: Dict[str, Dict[str, str]] = {
         "no_accounts": "Аккаунты не созданы",
         "select_account": "Выберите аккаунт",
         "username": "Никнейм",
+        "streamer_mode": "Режим стримера",
+        "streamer_mode_hint": "Скрывать никнеймы и UID аккаунтов звёздочками",
+        "sec_privacy": "Приватность",
         "java_title": "Java",
         "java_none": "Java не найдена",
         "java_none_hint": "Скачайте Java — без неё Minecraft не запустится",
@@ -369,6 +372,9 @@ TRANSLATIONS: Dict[str, Dict[str, str]] = {
         "no_accounts": "No accounts yet",
         "select_account": "Select an account",
         "username": "Username",
+        "streamer_mode": "Streamer mode",
+        "streamer_mode_hint": "Hide account nicknames and UIDs with asterisks",
+        "sec_privacy": "Privacy",
         "java_title": "Java",
         "java_none": "No Java found",
         "java_none_hint": "Download Java — Minecraft won't start without it",
@@ -557,6 +563,7 @@ class Config:
             "accounts": [],
             "current_account": None,
             "hide_console": True,
+            "streamer_mode": False,
             "language": "ru",
             "accent": "blue",
             "auto_play": False,
@@ -603,6 +610,16 @@ class Config:
     @property
     def lang(self) -> str:
         return self._data.get("language", "ru")
+
+    @property
+    def streamer_mode(self) -> bool:
+        return bool(self.get("streamer_mode", False))
+
+    def mask_text(self, text: Any) -> str:
+        value = "" if text is None else str(text)
+        if self.streamer_mode and value:
+            return "*" * len(value)
+        return value
 
     def t(self, key: str, *args) -> str:
         table = TRANSLATIONS.get(self.lang, TRANSLATIONS["ru"])

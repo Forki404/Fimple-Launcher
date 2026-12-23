@@ -333,16 +333,17 @@ class MainWindow(QMainWindow):
         acc = accmod.store()
         cur = acc.current()
         if cur is None:
-            name = self.cfg.get("nickname") or "Player"
+            name = self.cfg.mask_text(self.cfg.get("nickname") or "Player")
             self.account_name.setText(name)
             self.account_type.setText(self.cfg.t("account_offline"))
             self.account_avatar.set_name(name)
             self.account_avatar.set_image(None)
             return
-        self.account_name.setText(cur.username)
+        name = self.cfg.mask_text(cur.username)
+        self.account_name.setText(name)
         self.account_type.setText("Ely.by" if cur.type == "ely"
                                   else self.cfg.t("account_offline"))
-        self.account_avatar.set_name(cur.username)
+        self.account_avatar.set_name(name)
         path = acc.avatar_path(cur)
         self.account_avatar.set_image(path)
         if fetch_missing:
