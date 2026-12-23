@@ -22,7 +22,7 @@ CATALOG_FILE = ROOT / "catalog" / "plugins.json"
 DIST_DIR = ROOT / "dist"
 BUILD_DIR = ROOT / "build"
 SPEC_DIR = BUILD_DIR / "spec"
-DEFAULT_VERSION = "13.6.0"
+DEFAULT_VERSION = "14.0.0"
 VERSION_PATTERN = re.compile(r"^\d+\.\d+\.\d+$")
 
 
@@ -44,7 +44,7 @@ def ask_version() -> str:
         version = answer or current
         if VERSION_PATTERN.fullmatch(version):
             return version
-        print("Нужна версия из трёх чисел, например 13.6.0.")
+        print("Нужна версия из трёх чисел, например 14.0.0.")
 
 
 def save_version(version: str) -> None:
