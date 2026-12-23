@@ -395,17 +395,17 @@ QRadioButton::indicator:checked {{
 QSlider::groove:horizontal {{
     height: 6px;
     background: {mix(BG, CARD, 0.3)};
-    border-radius: 9px;
+    border-radius: 3px;
 }}
 QSlider::sub-page:horizontal {{
     background: {a};
-    border-radius: 9px;
+    border-radius: 3px;
 }}
 QSlider::handle:horizontal {{
     background: #ffffff;
-    width: 17px; height: 17px;
+    width: 14px; height: 14px;
     margin: -6px 0;
-    border-radius: 14px;
+    border-radius: 9px;
     border: 2px solid {a};
 }}
 QSlider::handle:horizontal:hover {{ background: {a_hover}; }}

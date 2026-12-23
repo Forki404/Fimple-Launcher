@@ -274,6 +274,7 @@ class SettingsPage(QWidget):
         v.addWidget(self.auto_ram)
 
         self.slider = QSlider(Qt.Horizontal)
+        self.slider.setMinimumHeight(24)
         total = total_ram_mb()
         self.slider.setRange(512, max(2048, total))
         self.slider.setSingleStep(256)
@@ -308,13 +309,32 @@ class SettingsPage(QWidget):
             btn.setChecked(not self.auto_ram.isChecked() and mb == value)
 
     def _on_auto_ram(self, state: int):
-        self.slider.setEnabled(not state)
-        self.cfg.set("auto_ram", bool(state))
+        if self._loading:
+            return
+        auto = bool(state)
+        self.cfg.set("auto_ram", auto)
+        if auto:
+            self._apply_auto_ram()
+        else:
+            self.cfg.set("ram", int(self.slider.value()))
+            self.slider.setEnabled(True)
         self.cfg.save()
         self._sync_ram_chips()
         self.w.refresh_all()
 
+    def _apply_auto_ram(self) -> None:
+        mb = int(suggested_ram_mb())
+        mb = max(self.slider.minimum(), min(self.slider.maximum(), mb))
+        self.cfg.set("ram", mb)
+        self.slider.blockSignals(True)
+        self.slider.setValue(mb)
+        self.slider.blockSignals(False)
+        self.slider.setEnabled(False)
+        self._update_ram_label(mb)
+
     def _on_ram(self, value: int):
+        if self._loading:
+            return
         self.cfg.set("ram", int(value))
         self.cfg.save()
         self._update_ram_label(int(value))
@@ -496,10 +516,16 @@ class SettingsPage(QWidget):
     def load_values(self):
         cfg = get_config()
         self._loading = True
-        self.auto_ram.setChecked(bool(cfg.get("auto_ram", True)))
-        self.slider.setEnabled(not cfg.get("auto_ram", True))
-        self.slider.setValue(int(cfg.get("ram") or suggested_ram_mb()))
-        self._update_ram_label(int(cfg.get("ram") or suggested_ram_mb()))
+        auto = bool(cfg.get("auto_ram", True))
+        self.auto_ram.setChecked(auto)
+        self.slider.setEnabled(not auto)
+        ram_mb = int(suggested_ram_mb() if auto
+                     else (cfg.get("ram") or suggested_ram_mb()))
+        ram_mb = max(self.slider.minimum(), min(self.slider.maximum(), ram_mb))
+        self.slider.blockSignals(True)
+        self.slider.setValue(ram_mb)
+        self.slider.blockSignals(False)
+        self._update_ram_label(ram_mb)
         self._sync_ram_chips()
 
         self.chk_hide_console.setChecked(bool(cfg.get("hide_console", True)))

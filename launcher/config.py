@@ -759,13 +759,9 @@ def total_ram_mb() -> int:
 
 def suggested_ram_mb() -> int:
     total = total_ram_mb()
-    if total <= 4096:
-        return max(1024, int(total * 0.6))
-    if total <= 8192:
-        return 3072 if total <= 8192 else 4096
-    if total <= 16384:
-        return 4096
-    return 6144 if total <= 32768 else 8192
+    step = 256 if total <= 2048 else 1024
+    ram = int(((total * 0.5) + step / 2) // step) * step
+    return max(512, min(int(ram), 8192))
 
 
 def current_ram() -> int:
