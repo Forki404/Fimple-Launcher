@@ -211,7 +211,7 @@ class ModsPage(QWidget):
         missing = []
         for name, path, enabled in mods:
             entry = meta.get(name)
-            if entry is None:
+            if modrinth.mod_needs_resolution(entry):
                 missing.append(name)
             row = self._mod_row(name, path, enabled, modrinth.mod_icon_for(entry))
             self.installed_list.addWidget(row)

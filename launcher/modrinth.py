@@ -315,11 +315,10 @@ def _version_metadata(version: ModVersion, project: Optional[Project] = None) ->
     if project is not None and project.id == pid:
         icon = project.icon or ""
         title = project.title or ""
-    if not icon and pid:
-        icon = mod_icon_url(pid)
     return {
         "project_id": pid,
         "icon": icon,
+        "icon_checked": bool(icon),
         "title": title,
         "version": version.version_number or "",
         "version_id": version.id or "",
@@ -332,8 +331,19 @@ def mod_icon_for(meta: Optional[dict]) -> str:
     icon = str(meta.get("icon") or "").strip()
     if icon:
         return icon
+    if meta.get("icon_checked"):
+        return ""
     pid = str(meta.get("project_id") or "").strip()
     return mod_icon_url(pid) if pid else ""
+
+
+def mod_needs_resolution(meta: Optional[dict]) -> bool:
+    if not isinstance(meta, dict):
+        return True
+    pid = str(meta.get("project_id") or "").strip()
+    if not pid:
+        return False
+    return not bool(meta.get("icon_checked"))
 
 
 def _sha1(path: Path) -> str:
@@ -360,42 +370,91 @@ def _lookup_versions_by_hash(hashes: Sequence[str]) -> Dict[str, dict]:
     return {str(k).lower(): v for k, v in data.items() if isinstance(v, dict)}
 
 
+def _fetch_projects(project_ids: Sequence[str]) -> Dict[str, dict]:
+    ids = sorted({str(p) for p in project_ids if p})
+    out: Dict[str, dict] = {}
+    if not ids:
+        return out
+    s = _session()
+    for i in range(0, len(ids), 100):
+        chunk = ids[i:i + 100]
+        r = s.get(f"{API}/projects", params={"ids": json.dumps(chunk)}, timeout=20)
+        r.raise_for_status()
+        data = r.json()
+        if not isinstance(data, list):
+            continue
+        for d in data:
+            if isinstance(d, dict) and d.get("id"):
+                out[str(d["id"])] = d
+    return out
+
+
 def resolve_installed_mods(inst_dir: Path) -> Dict[str, dict]:
     meta = load_mod_metadata(inst_dir)
     mods = list_local_mods(inst_dir)
-    missing = [(name, path) for name, path, _enabled in mods if name not in meta]
-    if not missing:
-        return meta
-
-    hashes: List[str] = []
-    by_hash: Dict[str, str] = {}
     updates: Dict[str, dict] = {}
-    for name, path in missing:
-        try:
-            digest = _sha1(path)
-        except OSError:
-            updates[name] = {"project_id": "", "icon": "", "title": "",
-                             "version": "", "checked": True}
-            continue
-        hashes.append(digest)
-        by_hash[digest] = name
 
-    found = _lookup_versions_by_hash(hashes) if hashes else {}
-    for digest, name in by_hash.items():
-        version_data = found.get(digest)
-        if not version_data:
-            updates[name] = {"project_id": "", "icon": "", "title": "",
-                             "version": "", "checked": True}
+    missing = [(name, path) for name, path, _enabled in mods if name not in meta]
+    if missing:
+        hashes: List[str] = []
+        by_hash: Dict[str, str] = {}
+        for name, path in missing:
+            try:
+                digest = _sha1(path)
+            except OSError:
+                updates[name] = {"project_id": "", "icon": "", "title": "",
+                                 "version": "", "checked": True,
+                                 "icon_checked": True}
+                continue
+            hashes.append(digest)
+            by_hash[digest] = name
+
+        found = _lookup_versions_by_hash(hashes) if hashes else {}
+        for digest, name in by_hash.items():
+            version_data = found.get(digest)
+            if not version_data:
+                updates[name] = {"project_id": "", "icon": "", "title": "",
+                                 "version": "", "checked": True,
+                                 "icon_checked": True}
+                continue
+            pid = str(version_data.get("project_id") or "")
+            updates[name] = {
+                "project_id": pid,
+                "icon": "",
+                "icon_checked": False,
+                "title": str(version_data.get("name") or ""),
+                "version": str(version_data.get("version_number") or ""),
+                "version_id": str(version_data.get("id") or ""),
+            }
+
+    merged = dict(meta)
+    merged.update(updates)
+    need_icons: List[Tuple[str, str]] = []
+    for name, _path, _enabled in mods:
+        entry = merged.get(name)
+        if not mod_needs_resolution(entry):
             continue
-        pid = str(version_data.get("project_id") or "")
-        updates[name] = {
-            "project_id": pid,
-            "icon": mod_icon_url(pid) if pid else "",
-            "title": str(version_data.get("name") or ""),
-            "version": str(version_data.get("version_number") or ""),
-            "version_id": str(version_data.get("id") or ""),
-        }
-    return update_mod_metadata(inst_dir, updates)
+        pid = str((entry or {}).get("project_id") or "")
+        if pid:
+            need_icons.append((name, pid))
+
+    if need_icons:
+        details = _fetch_projects([pid for _name, pid in need_icons])
+        for name, pid in need_icons:
+            entry = dict(merged.get(name) or {})
+            d = details.get(pid)
+            if d:
+                entry["icon"] = str(d.get("icon_url") or "")
+                if not entry.get("title"):
+                    entry["title"] = str(d.get("title") or "")
+                if d.get("slug"):
+                    entry["slug"] = str(d.get("slug") or "")
+            entry["icon_checked"] = True
+            updates[name] = entry
+
+    if updates:
+        return update_mod_metadata(inst_dir, updates)
+    return meta
 
 
 def list_local_mods(inst_dir: Path) -> List[Tuple[str, Path, bool]]:
