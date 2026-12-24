@@ -13,8 +13,8 @@ from .. import paths, plugins as plugin_core, utils
 from ..config import get_config
 from . import dialogs, icons, theme
 from .widgets import (Badge, ElidedLabel, FlatCard, GhostButton, IconButton,
-                      PrimaryButton, ScrollArea, SearchBox, developer_badge, label,
-                      toast)
+                      PrimaryButton, ScrollArea, SearchBox, ToggleSwitch,
+                      developer_badge, label, toast)
 
 
 class _NameLabel(ElidedLabel):
@@ -184,9 +184,6 @@ class PluginsSection(FlatCard):
         top.addWidget(_NameLabel(manifest.name, size=13, bold=True))
         top.addWidget(self._trust_badge(plugin.verified))
         top.addStretch(1)
-        top.addWidget(Badge(
-            self.cfg.t("plugins_enabled") if plugin.enabled else self.cfg.t("plugins_disabled"),
-            theme.SUCCESS if plugin.enabled else theme.TEXT_MUTED))
         info.addLayout(top)
 
         info.addWidget(self._meta_widget(manifest.author, manifest.version))
@@ -202,15 +199,16 @@ class PluginsSection(FlatCard):
             info.addWidget(err)
         lay.addLayout(info, 1)
 
-        toggle = GhostButton(self.cfg.t("disable") if plugin.enabled else self.cfg.t("enable"))
-        toggle.setFixedWidth(82)
-        toggle.clicked.connect(lambda _=False, p=plugin: self._toggle_plugin(p))
-        lay.addWidget(toggle, 0, Qt.AlignTop)
+        switch_tip = self.cfg.t("disable") if plugin.enabled else self.cfg.t("enable")
+        toggle = ToggleSwitch(plugin.enabled, tip=switch_tip)
+        toggle.setAccessibleName(f"{switch_tip}: {manifest.name}")
+        toggle.toggled.connect(lambda _=False, p=plugin: self._toggle_plugin(p))
+        lay.addWidget(toggle, 0, Qt.AlignVCenter)
 
         remove = IconButton("trash", theme.DANGER, 30,
                             tip=self.cfg.t("delete_instance"))
         remove.clicked.connect(lambda _=False, p=plugin: self._delete_plugin(p))
-        lay.addWidget(remove, 0, Qt.AlignTop)
+        lay.addWidget(remove, 0, Qt.AlignVCenter)
         return row
 
     def _toggle_plugin(self, plugin: plugin_core.InstalledPlugin) -> None:
@@ -222,6 +220,7 @@ class PluginsSection(FlatCard):
             self.manager.set_enabled(plugin_id, turning_on)
         except Exception as exc:
             dialogs.error(self, str(exc), self.cfg.t("error"))
+            self.refresh_from_manager()
             return
         if turning_on:
             error = self.manager.get_error(plugin_id)

@@ -337,6 +337,113 @@ class RoundCheckBox(QCheckBox):
         self.update()
 
 
+class ToggleSwitch(QCheckBox):
+    WIDTH = 40
+    HEIGHT = 22
+
+    def __init__(self, checked: bool = False, parent=None, tip: str = ""):
+        super().__init__(parent)
+        self.setCheckable(True)
+        self.setChecked(checked)
+        self._offset = 1.0 if checked else 0.0
+        self._accent_name = get_config().get("accent", "blue")
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFixedSize(self.WIDTH, self.HEIGHT)
+        self.setFocusPolicy(Qt.StrongFocus)
+        self.setStyleSheet(
+            "QCheckBox{background:transparent;border:none;padding:0;margin:0;}"
+            "QCheckBox::indicator{width:0;height:0;}")
+        self.setAccessibleName(tip)
+        if tip:
+            self.setToolTip(tip)
+        self.setAttribute(Qt.WA_Hover, True)
+        self._anim = QPropertyAnimation(self, b"offset", self)
+        self._anim.setDuration(140)
+        self._anim.setEasingCurve(QEasingCurve.OutCubic)
+        self.toggled.connect(self._animate)
+
+    def get_offset(self) -> float:
+        return self._offset
+
+    def set_offset(self, value: float) -> None:
+        self._offset = max(0.0, min(1.0, float(value)))
+        self.update()
+
+    offset = Property(float, get_offset, set_offset)
+
+    def _animate(self, checked: bool) -> None:
+        self._anim.stop()
+        self._anim.setStartValue(self._offset)
+        self._anim.setEndValue(1.0 if checked else 0.0)
+        self._anim.start()
+
+    def sizeHint(self) -> QSize:
+        return QSize(self.WIDTH, self.HEIGHT)
+
+    def hitButton(self, pos: QPoint) -> bool:
+        return self.rect().contains(pos)
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing, True)
+        enabled = self.isEnabled()
+        accent = theme.accent(self._accent_name)
+        track = QRectF(0.75, 0.75, self.WIDTH - 1.5, self.HEIGHT - 1.5)
+        radius = track.height() / 2
+        t = self._offset
+
+        off_fill = QColor(theme.mix(theme.BG, theme.CARD, 0.55))
+        on_fill = QColor(accent)
+        fill = QColor(
+            int(off_fill.red() + (on_fill.red() - off_fill.red()) * t),
+            int(off_fill.green() + (on_fill.green() - off_fill.green()) * t),
+            int(off_fill.blue() + (on_fill.blue() - off_fill.blue()) * t),
+        )
+        off_edge = QColor(theme.BORDER_LIGHT)
+        on_edge = QColor(accent)
+        edge = QColor(
+            int(off_edge.red() + (on_edge.red() - off_edge.red()) * t),
+            int(off_edge.green() + (on_edge.green() - off_edge.green()) * t),
+            int(off_edge.blue() + (on_edge.blue() - off_edge.blue()) * t),
+        )
+        if not enabled:
+            fill = QColor(theme.mix(fill.name(), theme.BG, 0.55))
+            edge = QColor(theme.BORDER)
+        elif self.underMouse():
+            edge = QColor(theme.mix(edge.name(), accent, 0.5))
+        p.setBrush(fill)
+        p.setPen(QPen(edge, 1.5))
+        p.drawRoundedRect(track, radius, radius)
+
+        margin = 3.0
+        diameter = self.HEIGHT - margin * 2
+        travel = self.WIDTH - diameter - margin * 2
+        knob_x = margin + travel * t
+        knob = QRectF(knob_x, margin, diameter, diameter)
+        if enabled:
+            knob_color = QColor(theme.mix(theme.TEXT_DIM, "#ffffff", t))
+        else:
+            knob_color = QColor(theme.TEXT_MUTED)
+        p.setBrush(knob_color)
+        p.setPen(Qt.NoPen)
+        p.drawEllipse(knob)
+
+        if self.hasFocus():
+            focus = track.adjusted(-1.5, -1.5, 1.5, 1.5)
+            p.setBrush(Qt.NoBrush)
+            p.setPen(QPen(QColor(theme.accent_soft(self._accent_name, 180)), 1.5))
+            p.drawRoundedRect(focus, radius + 1.5, radius + 1.5)
+        p.end()
+
+    def enterEvent(self, event):
+        super().enterEvent(event)
+        self.update()
+
+    def leaveEvent(self, event):
+        super().leaveEvent(event)
+        self.update()
+
+
 class Badge(QLabel):
     def __init__(self, text: str = "", color: str = "", parent=None,
                  compact: bool = False):
