@@ -205,7 +205,6 @@ class AccountStore:
 
 
 def mask_account_text(text: str) -> str:
-    """Mask nicknames and UUIDs of every saved account inside a text."""
     cfg = get_config()
     if not cfg.streamer_mode or not text:
         return text

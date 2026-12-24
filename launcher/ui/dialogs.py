@@ -105,8 +105,6 @@ def text_input(parent, title_text: str, placeholder: str = "", value: str = "") 
 
 
 class ThirdPartyPluginDialog(QDialog):
-    """Shown before installing any plugin that is not from the official catalog."""
-
     def __init__(self, manifest, parent=None):
         super().__init__(parent)
         cfg = get_config()

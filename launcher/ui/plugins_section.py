@@ -4,7 +4,8 @@ import webbrowser
 from pathlib import Path
 from typing import List
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSize, Qt
+from PySide6.QtGui import QFontMetrics
 from PySide6.QtWidgets import (QDialog, QFileDialog, QHBoxLayout, QLabel, QTabWidget,
                                QVBoxLayout, QWidget)
 
@@ -15,9 +16,17 @@ from .widgets import (Badge, ElidedLabel, FlatCard, GhostButton, IconButton,
                       PrimaryButton, ScrollArea, SearchBox, label, toast)
 
 
-class PluginsSection(FlatCard):
-    """The 'Plugins' section embedded in the settings page."""
+class _NameLabel(ElidedLabel):
+    def sizeHint(self) -> QSize:
+        fm = QFontMetrics(self.font())
+        return QSize(fm.horizontalAdvance(self.full_text()) + 2,
+                     super().sizeHint().height())
 
+    def minimumSizeHint(self) -> QSize:
+        return QSize(0, super().minimumSizeHint().height())
+
+
+class PluginsSection(FlatCard):
     def __init__(self, window):
         super().__init__()
         self.w = window
@@ -118,9 +127,15 @@ class PluginsSection(FlatCard):
             self.installed_list.setAlignment(row, Qt.AlignTop)
         self.installed_list.addStretch(1)
 
-    def _trust_badge(self, verified: bool) -> Badge:
+    def _trust_badge(self, verified: bool) -> QWidget:
         if verified:
-            return Badge(self.cfg.t("plugins_verified"), theme.SUCCESS)
+            mark = QLabel()
+            mark.setPixmap(icons.make_pixmap("verified", theme.SUCCESS, 16))
+            mark.setFixedSize(16, 16)
+            mark.setAlignment(Qt.AlignCenter)
+            mark.setToolTip(self.cfg.t("plugins_verified"))
+            mark.setAccessibleName(self.cfg.t("plugins_verified"))
+            return mark
         return Badge(self.cfg.t("plugins_third_party"), theme.WARNING)
 
     def _meta_text(self, author: str, version: str) -> str:
@@ -143,8 +158,9 @@ class PluginsSection(FlatCard):
         info.setSpacing(4)
         top = QHBoxLayout()
         top.setSpacing(7)
-        top.addWidget(ElidedLabel(manifest.name, size=13, bold=True), 1)
+        top.addWidget(_NameLabel(manifest.name, size=13, bold=True))
         top.addWidget(self._trust_badge(plugin.verified))
+        top.addStretch(1)
         top.addWidget(Badge(
             self.cfg.t("plugins_enabled") if plugin.enabled else self.cfg.t("plugins_disabled"),
             theme.SUCCESS if plugin.enabled else theme.TEXT_MUTED))
@@ -333,8 +349,9 @@ class PluginsSection(FlatCard):
         info.setSpacing(4)
         top = QHBoxLayout()
         top.setSpacing(7)
-        top.addWidget(ElidedLabel(entry.name, size=13, bold=True), 1)
+        top.addWidget(_NameLabel(entry.name, size=13, bold=True))
         top.addWidget(self._trust_badge(True))
+        top.addStretch(1)
         info.addLayout(top)
 
         meta_text = self._meta_text(entry.author, entry.version)
@@ -364,12 +381,12 @@ class PluginsSection(FlatCard):
             button.setFixedWidth(126)
             button.setIcon(icons.make_icon("download", "#ffffff", 15))
             button.clicked.connect(lambda _=False, e=entry: self._install_catalog(e))
-        lay.addWidget(button, 0, Qt.AlignTop)
+        lay.addWidget(button, 0, Qt.AlignVCenter)
 
         if entry.homepage:
             link = IconButton("external", theme.TEXT_MUTED, 30, tip=entry.homepage)
             link.clicked.connect(lambda _=False, url=entry.homepage: webbrowser.open(url))
-            lay.addWidget(link, 0, Qt.AlignTop)
+            lay.addWidget(link, 0, Qt.AlignVCenter)
         return row
 
     def _on_catalog_search(self, text: str) -> None:

@@ -432,6 +432,24 @@ def i_heart(p: QPainter, s: float) -> None:
     p.drawPath(path)
 
 
+def i_verified(p: QPainter, s: float) -> None:
+    c = p.pen().color().name()
+    p.save()
+    p.setPen(Qt.NoPen)
+    p.setBrush(QBrush(QColor(c)))
+    p.drawEllipse(QRectF(s * .06, s * .06, s * .88, s * .88))
+    pen = QPen(QColor("#ffffff"))
+    pen.setWidthF(s * 0.11)
+    pen.setCapStyle(Qt.RoundCap)
+    pen.setJoinStyle(Qt.RoundJoin)
+    p.setPen(pen)
+    p.setBrush(Qt.NoBrush)
+    p.drawPolyline(QPolygonF([QPointF(s * .27, s * .52),
+                              QPointF(s * .43, s * .68),
+                              QPointF(s * .74, s * .34)]))
+    p.restore()
+
+
 ICONS: Dict[str, Painter] = {
     "home": i_home,
     "cube": i_cube,
@@ -472,6 +490,7 @@ ICONS: Dict[str, Painter] = {
     "keyboard": i_keyboard,
     "block": i_grass_block,
     "heart": i_heart,
+    "verified": i_verified,
 }
 
 

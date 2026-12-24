@@ -39,11 +39,11 @@ _ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 
 
 class PluginError(Exception):
-    """Base plugin error."""
+    pass
 
 
 class PluginValidationError(PluginError):
-    """Plugin manifest or archive is invalid."""
+    pass
 
 
 class PluginNotFound(PluginError):
@@ -467,8 +467,6 @@ def download_catalog_archive(entry: CatalogEntry) -> bytes:
 
 
 class PluginAPI:
-    """Simple API passed to a plugin's register(api) function."""
-
     def __init__(self, manager: "PluginManager", manifest: PluginManifest,
                  plugin_dir: Path) -> None:
         self._manager = manager
