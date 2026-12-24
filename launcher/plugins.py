@@ -37,6 +37,18 @@ MAX_ARCHIVE_FILES = 1000
 
 _ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 
+OFFICIAL_DEVELOPERS = frozenset({
+    "forki404",
+    "forki303",
+    "fimple launcher",
+    "fimple launcher community",
+})
+
+
+def is_official_developer(author: str) -> bool:
+    normalized = " ".join((author or "").split()).casefold()
+    return normalized in OFFICIAL_DEVELOPERS
+
 
 class PluginError(Exception):
     pass

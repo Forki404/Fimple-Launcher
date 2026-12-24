@@ -22,6 +22,7 @@ SUCCESS = "#22c55e"
 WARNING = "#f59e0b"
 DANGER = "#ef4444"
 INFO = "#38bdf8"
+VERIFIED_BLUE = "#3b82f6"
 
 GRASS = "#7cb342"
 

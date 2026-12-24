@@ -13,7 +13,8 @@ from .. import paths, plugins as plugin_core, utils
 from ..config import get_config
 from . import dialogs, icons, theme
 from .widgets import (Badge, ElidedLabel, FlatCard, GhostButton, IconButton,
-                      PrimaryButton, ScrollArea, SearchBox, label, toast)
+                      PrimaryButton, ScrollArea, SearchBox, developer_badge, label,
+                      toast)
 
 
 class _NameLabel(ElidedLabel):
@@ -142,6 +143,28 @@ class PluginsSection(FlatCard):
         return (f"{self.cfg.t('plugins_author')}: {author or '—'} · "
                 f"{self.cfg.t('version')}: {version or '—'}")
 
+    def _meta_widget(self, author: str, version: str) -> QWidget:
+        row = QWidget()
+        lay = QHBoxLayout(row)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(4)
+
+        author_label = label(f"{self.cfg.t('plugins_author')}: {author or '—'}",
+                             size=11, color=theme.TEXT_MUTED)
+        lay.addWidget(author_label)
+        badge = developer_badge(author)
+        if badge is not None:
+            lay.addWidget(badge, 0, Qt.AlignVCenter)
+        version_label = label(f"· {self.cfg.t('version')}: {version or '—'}",
+                              size=11, color=theme.TEXT_MUTED)
+        lay.addWidget(version_label)
+        lay.addStretch(1)
+
+        tip = self._meta_text(author, version)
+        for widget in (row, author_label, version_label):
+            widget.setToolTip(tip)
+        return row
+
     def _installed_row(self, plugin: plugin_core.InstalledPlugin) -> QWidget:
         manifest = plugin.manifest
         row = FlatCard()
@@ -166,10 +189,7 @@ class PluginsSection(FlatCard):
             theme.SUCCESS if plugin.enabled else theme.TEXT_MUTED))
         info.addLayout(top)
 
-        meta = ElidedLabel(self._meta_text(manifest.author, manifest.version),
-                           size=11, color=theme.TEXT_MUTED)
-        meta.setToolTip(self._meta_text(manifest.author, manifest.version))
-        info.addWidget(meta)
+        info.addWidget(self._meta_widget(manifest.author, manifest.version))
 
         description = manifest.description or self.cfg.t("plugins_description_missing")
         desc = label(description, size=12, color=theme.TEXT_DIM, wrap=True)
@@ -354,10 +374,7 @@ class PluginsSection(FlatCard):
         top.addStretch(1)
         info.addLayout(top)
 
-        meta_text = self._meta_text(entry.author, entry.version)
-        meta = ElidedLabel(meta_text, size=11, color=theme.TEXT_MUTED)
-        meta.setToolTip(meta_text)
-        info.addWidget(meta)
+        info.addWidget(self._meta_widget(entry.author, entry.version))
 
         description = entry.description or self.cfg.t("plugins_description_missing")
         desc = label(description, size=12, color=theme.TEXT_DIM, wrap=True)

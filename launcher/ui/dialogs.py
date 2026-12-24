@@ -15,7 +15,7 @@ from ..config import get_config
 from . import icons, theme
 from .widgets import (Badge, Card, Chip, ComboBox, ElidedLabel, FlatCard, GhostButton,
                       IconButton, PrimaryButton, RoundCheckBox, ScrollArea, SearchBox,
-                      label, network_image, round_pixmap, spacer, title)
+                      developer_badge, label, network_image, round_pixmap, spacer, title)
 
 
 def _apply(parent: QWidget) -> None:
@@ -127,9 +127,19 @@ class ThirdPartyPluginDialog(QDialog):
         box = QVBoxLayout()
         box.setSpacing(3)
         box.addWidget(label(cfg.t("plugin_warning_header"), size=18, bold=True))
-        box.addWidget(label(
-            f"{manifest.name} · {manifest.author} · v{manifest.version}",
+        meta_row = QHBoxLayout()
+        meta_row.setSpacing(5)
+        meta_row.addWidget(label(
+            f"{manifest.name} · {manifest.author}",
             size=12, color=theme.TEXT_DIM))
+        badge = developer_badge(manifest.author)
+        if badge is not None:
+            meta_row.addWidget(badge, 0, Qt.AlignVCenter)
+        meta_row.addWidget(label(
+            f"· v{manifest.version}",
+            size=12, color=theme.TEXT_DIM))
+        meta_row.addStretch(1)
+        box.addLayout(meta_row)
         head.addLayout(box, 1)
         lay.addLayout(head)
 

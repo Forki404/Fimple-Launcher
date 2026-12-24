@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QGraphicsOpacityEff
                                QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea,
                                QSizePolicy, QVBoxLayout, QWidget)
 
+from ..config import get_config
 from . import icons, theme
 
 _IMAGE_DATA_CACHE: dict[str, bytes] = {}
@@ -356,6 +357,21 @@ class Badge(QLabel):
             f"background:{bg};color:{color};"
             f"border-radius:{radius}px;padding:{padding};"
             "font-weight:700;font-size:11px;")
+
+
+def developer_badge(author: str, parent=None) -> Optional[QLabel]:
+    from ..plugins import is_official_developer
+
+    if not is_official_developer(author):
+        return None
+    badge = QLabel(parent)
+    badge.setPixmap(icons.make_pixmap("verified", theme.VERIFIED_BLUE, 14))
+    badge.setFixedSize(14, 14)
+    badge.setAlignment(Qt.AlignCenter)
+    tip = get_config().t("plugins_official_developer")
+    badge.setToolTip(tip)
+    badge.setAccessibleName(tip)
+    return badge
 
 
 class SearchBox(QLineEdit):
