@@ -509,6 +509,7 @@ class PluginsSection(FlatCard):
         row.setSpacing(8)
         btn_zip = PrimaryButton(self.cfg.t("plugins_add_zip"))
         btn_zip.setIcon(icons.make_icon("upload", "#ffffff", 15))
+        btn_zip.setIconSize(QSize(15, 15))
         btn_zip.clicked.connect(self._add_zip)
         row.addWidget(btn_zip)
         btn_folder = GhostButton(self.cfg.t("plugins_add_folder"), icon_name="folder")

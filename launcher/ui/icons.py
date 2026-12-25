@@ -160,11 +160,11 @@ def i_download(p: QPainter, s: float) -> None:
 def i_upload(p: QPainter, s: float) -> None:
     c = p.pen().color().name()
     _pen(p, c, s * 0.085)
-    p.drawLine(QPointF(s * .5, s * .8), QPointF(s * .5, s * .34))
-    p.drawPolyline(QPolygonF([QPointF(s * .3, s * .52), QPointF(s * .5, s * .32),
-                              QPointF(s * .7, s * .52)]))
-    p.drawPolyline(QPolygonF([QPointF(s * .2, s * .84), QPointF(s * .2, s * .7),
-                              QPointF(s * .8, s * .7), QPointF(s * .8, s * .84)]))
+    p.drawLine(QPointF(s * .5, s * .66), QPointF(s * .5, s * .28))
+    p.drawPolyline(QPolygonF([QPointF(s * .3, s * .46), QPointF(s * .5, s * .26),
+                              QPointF(s * .7, s * .46)]))
+    p.drawPolyline(QPolygonF([QPointF(s * .2, s * .7), QPointF(s * .2, s * .84),
+                              QPointF(s * .8, s * .84), QPointF(s * .8, s * .7)]))
 
 
 def i_folder(p: QPainter, s: float) -> None:
