@@ -92,7 +92,7 @@ class ModsPage(QWidget):
         el.addWidget(lab)
         self.installed_empty_hint = lab
         btn = PrimaryButton(self.cfg.t("mods_search"))
-        btn.setIcon(icons.make_icon("search", "#ffffff", 15))
+        btn.set_accent_icon("search", 15)
         btn.clicked.connect(lambda: self.tabs.setCurrentIndex(1))
         row = QHBoxLayout()
         row.addStretch(1)
@@ -249,7 +249,8 @@ class ModsPage(QWidget):
         lay.setContentsMargins(10, 6, 8, 6)
         lay.setSpacing(10)
         lay.setAlignment(Qt.AlignVCenter)
-        icon_color = theme.SUCCESS if enabled else theme.TEXT_MUTED
+        accent = theme.accent(self.cfg.get("accent"))
+        icon_color = accent if enabled else theme.TEXT_MUTED
         if icon_url:
             fallback = icons.make_pixmap("package", icon_color, 16)
             ico = network_image(icon_url, 22, fallback=fallback)
@@ -263,7 +264,7 @@ class ModsPage(QWidget):
         nm.setToolTip(str(path))
         lay.addWidget(nm, 1)
         state = Badge("✓" if enabled else "✕",
-                      theme.SUCCESS if enabled else theme.TEXT_MUTED)
+                      accent if enabled else theme.TEXT_MUTED)
         state.setFixedWidth(30)
         lay.addWidget(state, 0, Qt.AlignVCenter)
         size = label(utils.human_size(path.stat().st_size if path.exists() else 0),
@@ -405,7 +406,7 @@ class ModsPage(QWidget):
         lay.addWidget(Badge(f"↓ {p.downloads_text()}", theme.TEXT_MUTED), 0, Qt.AlignVCenter)
         btn = PrimaryButton(self.cfg.t("install_mod"))
         btn.setMinimumWidth(126)
-        btn.setIcon(icons.make_icon("download", "#ffffff", 15))
+        btn.set_accent_icon("download", 15)
         btn.clicked.connect(lambda: self._open_versions(p))
         lay.addWidget(btn, 0)
         link = IconButton("external", theme.TEXT_MUTED, 32)

@@ -51,9 +51,10 @@ class JavaPage(QWidget):
         dl = QHBoxLayout(self.download_card)
         dl.setContentsMargins(14, 11, 14, 11)
         dl.setSpacing(14)
-        ico = QLabel()
-        ico.setPixmap(icons.make_pixmap("coffee", theme.accent(self.cfg.get("accent")), 30))
-        dl.addWidget(ico)
+        self.download_ico = QLabel()
+        self.download_ico.setPixmap(
+            icons.make_pixmap("coffee", theme.accent(self.cfg.get("accent")), 30))
+        dl.addWidget(self.download_ico)
         tbox = QVBoxLayout()
         tbox.setSpacing(3)
         self.dl_title = ElidedLabel("", size=14, bold=True)
@@ -105,6 +106,11 @@ class JavaPage(QWidget):
         el.addLayout(cta)
         self.empty.setVisible(False)
         root.addWidget(self.empty, 1)
+
+    def refresh_accent(self) -> None:
+        self.cfg = get_config()
+        self.download_ico.setPixmap(
+            icons.make_pixmap("coffee", theme.accent(self.cfg.get("accent")), 30))
 
     def refresh(self, force: bool = False):
         self.cfg = get_config()
@@ -161,7 +167,7 @@ class JavaPage(QWidget):
                               + (" · " + self.cfg.t("java_scanning") if searching
                                  else ""))
         self.empty_btn.setText(f"{self.cfg.t('java_download')} Java {suggested}")
-        self.empty_btn.setIcon(icons.make_icon("download", "#ffffff", 15))
+        self.empty_btn.set_accent_icon("download", 15)
         self.empty_hint.setText(self.cfg.t("java_none_hint"))
         self._render_download_block()
         self._render_list(javas)
@@ -203,7 +209,7 @@ class JavaPage(QWidget):
                 continue
             btn = PrimaryButton(f"Java {major}")
             btn.setFixedWidth(112)
-            btn.setIcon(icons.make_icon("download", "#ffffff", 15))
+            btn.set_accent_icon("download", 15)
             btn.setToolTip(cfg.t("java_download_tooltip", major))
             btn.clicked.connect(lambda _=False, m=major: self._download(m))
             self.dl_buttons.addWidget(btn)
@@ -252,7 +258,8 @@ class JavaPage(QWidget):
         if j.bundled:
             top.addWidget(Badge(self.cfg.t("java_bundled"), theme.SUCCESS))
         if j.custom:
-            top.addWidget(Badge(self.cfg.t("java_selected"), theme.INFO))
+            top.addWidget(Badge(self.cfg.t("java_selected"),
+                                theme.accent(self.cfg.get("accent"))))
         if not j.bundled and not j.custom:
             top.addWidget(Badge(self.cfg.t("java_system"), theme.TEXT_MUTED))
         top.addStretch(1)

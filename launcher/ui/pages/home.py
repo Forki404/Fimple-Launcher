@@ -27,6 +27,7 @@ class HomePage(QWidget):
         self.cfg = get_config()
         self._building = False
         self._recent_cols_now = 0
+        self._stat_icons: list[tuple[QLabel, str]] = []
         self._build()
 
     def _build(self):
@@ -241,7 +242,9 @@ class HomePage(QWidget):
         row = QHBoxLayout()
         row.setSpacing(9)
         ico = QLabel()
-        ico.setPixmap(icons.make_pixmap(glyph, theme.TEXT_MUTED, 15))
+        ico.setPixmap(icons.make_pixmap(
+            glyph, theme.accent(self.cfg.get("accent")), 15))
+        self._stat_icons.append((ico, glyph))
         row.addWidget(ico)
         row.addWidget(label(name, obj="Dim", size=12))
         row.addStretch(1)
@@ -250,9 +253,18 @@ class HomePage(QWidget):
         parent_layout.addLayout(row)
         return val
 
+    def _paint_stat_icons(self, accent: str) -> None:
+        for ico, glyph in self._stat_icons:
+            ico.setPixmap(icons.make_pixmap(glyph, accent, 15))
+
+    def refresh_accent(self) -> None:
+        self.cfg = get_config()
+        self._paint_stat_icons(theme.accent(self.cfg.get("accent")))
+
     def refresh(self):
         cfg = get_config()
         self.cfg = cfg
+        self._paint_stat_icons(theme.accent(cfg.get("accent")))
         name = cfg.mask_text(cfg.get("nickname") or "Player")
         self.hello.setText(f"Привет, {name}" if cfg.lang == "ru"
                            else f"Hello, {name}")

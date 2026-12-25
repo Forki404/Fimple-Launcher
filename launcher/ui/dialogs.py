@@ -722,7 +722,7 @@ class ModVersionsDialog(QDialog):
         bottom.addWidget(cancel)
         self.install_btn = PrimaryButton(t("install_mod"))
         self.install_btn.setMinimumWidth(130)
-        self.install_btn.setIcon(icons.make_icon("download", "#ffffff", 15))
+        self.install_btn.set_accent_icon("download", 15)
         self.install_btn.setEnabled(False)
         self.install_btn.clicked.connect(self._install)
         bottom.addWidget(self.install_btn)

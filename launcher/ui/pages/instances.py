@@ -59,7 +59,7 @@ class InstancesPage(QWidget):
         head.addWidget(self.search)
 
         self.btn_new = PrimaryButton(self.cfg.t("create_instance"))
-        self.btn_new.setIcon(icons.make_icon("plus", "#ffffff", 16))
+        self.btn_new.set_accent_icon("plus", 16)
         self.btn_new.clicked.connect(lambda: self.w.pick_install_loader())
         head.addWidget(self.btn_new)
         root.addLayout(head)
@@ -115,7 +115,7 @@ class InstancesPage(QWidget):
         self.empty_hint.setAlignment(Qt.AlignCenter)
         el.addWidget(self.empty_hint)
         create = PrimaryButton(self.cfg.t("create_instance"))
-        create.setIcon(icons.make_icon("plus", "#ffffff", 16))
+        create.set_accent_icon("plus", 16)
         create.clicked.connect(lambda: self.w.pick_install_loader())
         row = QHBoxLayout()
         row.addStretch(1)
@@ -259,7 +259,7 @@ class InstancesPage(QWidget):
         buttons = QHBoxLayout()
         buttons.setSpacing(6)
         b_play = PrimaryButton(cfg.t("launch"))
-        b_play.setIcon(icons.make_icon("play", "#ffffff", 14))
+        b_play.set_accent_icon("play", 14)
         b_play.setMinimumHeight(34)
         b_play.clicked.connect(lambda: self.w.launch_instance(inst))
         buttons.addWidget(b_play, 1)
@@ -299,7 +299,8 @@ class InstancesPage(QWidget):
         m = QMenu(parent)
         m.addAction(icons.make_icon("play", theme.SUCCESS, 16), cfg.t("launch"),
                     lambda: self.w.launch_instance(inst))
-        m.addAction(icons.make_icon("package", theme.INFO, 16), cfg.t("nav_mods"),
+        m.addAction(icons.make_icon("package",
+                                    theme.accent(cfg.get("accent")), 16), cfg.t("nav_mods"),
                     lambda: self.w.open_instance_mods(inst))
         m.addAction(icons.make_icon("folder", theme.TEXT_DIM, 16), cfg.t("open_folder"),
                     lambda: utils.open_path(inst.path))

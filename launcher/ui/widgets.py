@@ -3,8 +3,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Callable, Optional
 
-from PySide6.QtCore import (QEasingCurve, QObject, QPoint, QPointF, QPropertyAnimation,
-                            QRect, QRectF, QSize, Qt, QTimer, Signal, Property)
+from PySide6.QtCore import (QEasingCurve, QEvent, QObject, QPoint, QPointF,
+                            QPropertyAnimation, QRect, QRectF, QSize, Qt, QTimer,
+                            Signal, Property)
 from PySide6.QtGui import (QColor, QFont, QFontMetrics, QIcon, QLinearGradient, QPainter,
                            QPainterPath, QPen, QPixmap)
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QGraphicsOpacityEffect,
@@ -138,6 +139,31 @@ class PrimaryButton(QPushButton):
         self.setObjectName("Primary")
         self.setCursor(Qt.PointingHandCursor)
         self.setFont(theme.ui_font(13, 700))
+        self._accent_icon = ""
+        self._accent_icon_size = 16
+
+    def set_accent_icon(self, icon_name: str, size: int = 16) -> None:
+        self._accent_icon = icon_name
+        self._accent_icon_size = size
+        self._refresh_icon()
+
+    def _refresh_icon(self) -> None:
+        name = getattr(self, "_accent_icon", "")
+        if not name:
+            return
+        accent_name = get_config().get("accent", "blue")
+        color = (theme.on_accent(accent_name) if self.isEnabled()
+                 else theme.TEXT_MUTED)
+        self.setIcon(icons.make_icon(name, color,
+                                     getattr(self, "_accent_icon_size", 16)))
+
+    def refresh_accent(self) -> None:
+        self._refresh_icon()
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.EnabledChange:
+            self._refresh_icon()
 
 
 class GhostButton(QPushButton):
@@ -192,7 +218,9 @@ class ComboBox(QComboBox):
         super().paintEvent(event)
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing, True)
-        pen = QPen(QColor(theme.TEXT_DIM))
+        active = self.underMouse() or self.hasFocus()
+        color = theme.accent(get_config().get("accent", "blue")) if active else theme.TEXT_DIM
+        pen = QPen(QColor(color))
         pen.setWidthF(1.6)
         pen.setCapStyle(Qt.RoundCap)
         pen.setJoinStyle(Qt.RoundJoin)
@@ -202,6 +230,17 @@ class ComboBox(QComboBox):
         p.drawPolyline([QPointF(cx - 4, cy - 2), QPointF(cx, cy + 2.5),
                         QPointF(cx + 4, cy - 2)])
         p.end()
+
+    def refresh_accent(self) -> None:
+        self.update()
+
+    def focusInEvent(self, event):
+        super().focusInEvent(event)
+        self.update()
+
+    def focusOutEvent(self, event):
+        super().focusOutEvent(event)
+        self.update()
 
     def enterEvent(self, event):
         super().enterEvent(event)
@@ -273,6 +312,7 @@ class RoundCheckBox(QCheckBox):
 
     def __init__(self, text: str = "", parent=None):
         super().__init__(text, parent)
+        self._accent_name = get_config().get("accent", "blue")
         self.setCursor(Qt.PointingHandCursor)
         self.setMinimumHeight(self.SIZE)
         self.setStyleSheet(
@@ -298,13 +338,14 @@ class RoundCheckBox(QCheckBox):
         radius = box.width() / 2
 
         if self.isChecked():
+            accent = theme.accent_solid(self._accent())
             grad = QLinearGradient(box.topLeft(), box.bottomRight())
-            grad.setColorAt(0.0, theme.mix(theme.accent(self._accent()), "#ffffff", 0.22))
-            grad.setColorAt(1.0, theme.accent(self._accent()))
+            grad.setColorAt(0.0, theme.mix(accent, "#ffffff", 0.16))
+            grad.setColorAt(1.0, accent)
             p.setBrush(grad)
-            p.setPen(QPen(QColor(theme.accent(self._accent())), 1.4))
+            p.setPen(QPen(QColor(accent), 1.4))
             p.drawEllipse(box)
-            pen = QPen(QColor("#ffffff"), 2.2)
+            pen = QPen(QColor(theme.on_accent(self._accent())), 2.2)
             pen.setCapStyle(Qt.RoundCap)
             pen.setJoinStyle(Qt.RoundJoin)
             p.setPen(pen)
@@ -326,7 +367,11 @@ class RoundCheckBox(QCheckBox):
         p.end()
 
     def _accent(self) -> str:
-        return getattr(self, "_accent_name", "blue")
+        return getattr(self, "_accent_name", None) or get_config().get("accent", "blue")
+
+    def refresh_accent(self) -> None:
+        self._accent_name = get_config().get("accent", "blue")
+        self.update()
 
     def enterEvent(self, event):
         super().enterEvent(event)
@@ -387,7 +432,7 @@ class ToggleSwitch(QCheckBox):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing, True)
         enabled = self.isEnabled()
-        accent = theme.accent(self._accent_name)
+        accent = theme.accent_solid(self._accent_name)
         track = QRectF(0.75, 0.75, self.WIDTH - 1.5, self.HEIGHT - 1.5)
         radius = track.height() / 2
         t = self._offset
@@ -425,7 +470,7 @@ class ToggleSwitch(QCheckBox):
         else:
             knob_color = QColor(theme.TEXT_MUTED)
         p.setBrush(knob_color)
-        p.setPen(Qt.NoPen)
+        p.setPen(QPen(QColor(0, 0, 0, 55), 1))
         p.drawEllipse(knob)
 
         if self.hasFocus():
@@ -434,6 +479,10 @@ class ToggleSwitch(QCheckBox):
             p.setPen(QPen(QColor(theme.accent_soft(self._accent_name, 180)), 1.5))
             p.drawRoundedRect(focus, radius + 1.5, radius + 1.5)
         p.end()
+
+    def refresh_accent(self) -> None:
+        self._accent_name = get_config().get("accent", "blue")
+        self.update()
 
     def enterEvent(self, event):
         super().enterEvent(event)
@@ -456,12 +505,15 @@ class Badge(QLabel):
         self.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
 
     def set_color(self, color: str) -> None:
+        self._color = color
         c = QColor(color)
-        bg = f"rgba({c.red()}, {c.green()}, {c.blue()}, 0.16)"
-        padding = "1px 5px" if self._compact else "3px 8px"
+        bg = f"rgba({c.red()}, {c.green()}, {c.blue()}, 0.18)"
+        border = f"rgba({c.red()}, {c.green()}, {c.blue()}, 0.36)"
+        fg = theme.mix(color, "#ffffff", 0.34)
+        padding = "0px 4px" if self._compact else "2px 7px"
         radius = 7 if self._compact else theme.RADIUS_BADGE
         self.setStyleSheet(
-            f"background:{bg};color:{color};"
+            f"background:{bg};color:{fg};border:1px solid {border};"
             f"border-radius:{radius}px;padding:{padding};"
             "font-weight:700;font-size:11px;")
 
@@ -487,9 +539,26 @@ class SearchBox(QLineEdit):
         self.setPlaceholderText(placeholder)
         self.setClearButtonEnabled(True)
         self.setMinimumHeight(38)
-        act = self.addAction(icons.make_icon("search", theme.TEXT_MUTED, 16),
-                             QLineEdit.LeadingPosition)
-        act.setToolTip("")
+        self._search_action = self.addAction(
+            icons.make_icon("search", theme.TEXT_MUTED, 16),
+            QLineEdit.LeadingPosition)
+        self._search_action.setToolTip("")
+
+    def _paint_search_icon(self) -> None:
+        color = (theme.accent(get_config().get("accent", "blue"))
+                 if self.hasFocus() else theme.TEXT_MUTED)
+        self._search_action.setIcon(icons.make_icon("search", color, 16))
+
+    def refresh_accent(self) -> None:
+        self._paint_search_icon()
+
+    def focusInEvent(self, event):
+        super().focusInEvent(event)
+        self._paint_search_icon()
+
+    def focusOutEvent(self, event):
+        super().focusOutEvent(event)
+        self._paint_search_icon()
 
 
 class Toast(QFrame):
@@ -499,8 +568,9 @@ class Toast(QFrame):
 
     def __init__(self, parent, text: str = "", kind: str = "info", msec: int = 3200):
         super().__init__(parent)
+        accent = theme.accent(get_config().get("accent", "blue"))
         colors = {
-            "info": theme.INFO, "success": theme.SUCCESS,
+            "info": accent, "success": theme.SUCCESS,
             "warning": theme.WARNING, "error": theme.DANGER,
         }
         color = colors.get(kind, theme.INFO)
@@ -516,11 +586,13 @@ class Toast(QFrame):
         ico = QLabel()
         ico.setFixedSize(30, 30)
         ico.setAlignment(Qt.AlignCenter)
-        ico.setPixmap(icons.make_pixmap(icon_name, color, 18))
+        ico_color = theme.mix(color, "#ffffff", 0.28)
+        ico.setPixmap(icons.make_pixmap(icon_name, ico_color, 18))
         c = self._color
         ico.setStyleSheet(
-            f"background:rgba({c.red()}, {c.green()}, {c.blue()}, 0.16);"
-            "border:none;border-radius:9px;")
+            f"background:rgba({c.red()}, {c.green()}, {c.blue()}, 0.18);"
+            f"border:1px solid rgba({c.red()}, {c.green()}, {c.blue()}, 0.34);"
+            "border-radius:9px;")
         lay.addWidget(ico, 0, Qt.AlignVCenter)
 
         txt = QLabel(text)

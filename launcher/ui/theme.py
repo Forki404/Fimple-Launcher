@@ -53,6 +53,23 @@ def mix(c1: str, c2: str, t: float = 0.5) -> str:
         int(a.blue() + (b.blue() - a.blue()) * t),
     ).name()
 
+def _luminance(color: str) -> float:
+    c = QColor(color)
+    def channel(value: int) -> float:
+        v = value / 255.0
+        return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+    return 0.2126 * channel(c.red()) + 0.7152 * channel(c.green()) + 0.0722 * channel(c.blue())
+
+def on_accent(name: str = "blue") -> str:
+    return "#15181c" if _luminance(accent(name)) >= 0.30 else "#ffffff"
+
+def accent_solid(name: str = "blue") -> str:
+    a = accent(name)
+    return mix(a, "#000000", 0.12) if on_accent(name) == "#ffffff" else a
+
+def accent_ink(name: str = "blue") -> str:
+    return mix(accent(name), "#ffffff", 0.40)
+
 def ui_font(size: int = 13, weight: int = 400) -> QFont:
     for family in ("Segoe UI Variable Text", "Segoe UI", "Inter", "SF Pro Text",
                    "Noto Sans", "DejaVu Sans", "Arial"):
@@ -101,8 +118,18 @@ def emoji_font(size: int = 16) -> QFont:
 
 def stylesheet(accent_name: str = "blue") -> str:
     a = accent(accent_name)
-    a_dark = mix(a, "#000000", 0.35)
     a_hover = mix(a, "#ffffff", 0.15)
+    ink = accent_ink(accent_name)
+    on_a = on_accent(accent_name)
+    solid = accent_solid(accent_name)
+    if on_a == "#ffffff":
+        solid_hover = mix(solid, "#ffffff", 0.10)
+        solid_dark = mix(solid, "#000000", 0.18)
+        play_top = mix(solid, "#ffffff", 0.10)
+    else:
+        solid_hover = mix(solid, "#ffffff", 0.14)
+        solid_dark = mix(solid, "#000000", 0.12)
+        play_top = mix(solid, "#ffffff", 0.16)
     soft = accent_soft(accent_name, 46)
 
     css = f"""
@@ -119,7 +146,7 @@ QWidget {{
 QToolTip {{
     background: {CARD};
     color: {TEXT};
-    border: 1px solid {BORDER_LIGHT};
+    border: 1px solid {mix(BORDER_LIGHT, a, 0.55)};
     border-radius: 10px;
     padding: 6px 9px;
 }}
@@ -228,19 +255,19 @@ QPushButton:disabled {{
 }}
 
 QPushButton#Primary {{
-    background: {a};
-    color: #ffffff;
-    border: 1px solid {a};
+    background: {solid};
+    color: {on_a};
+    border: 1px solid {solid};
     border-radius: {RADIUS_CONTROL}px;
     padding: 7px 14px;
     font-weight: 700;
 }}
-QPushButton#Primary:hover {{ background: {a_hover}; border-color: {a_hover}; }}
-QPushButton#Primary:pressed {{ background: {a_dark}; }}
+QPushButton#Primary:hover {{ background: {solid_hover}; border-color: {solid_hover}; }}
+QPushButton#Primary:pressed {{ background: {solid_dark}; border-color: {solid_dark}; }}
 QPushButton#Primary:disabled {{
-    background: {mix(a, BG, 0.65)};
+    background: {mix(solid, BG, 0.65)};
     border-color: transparent;
-    color: {mix("#ffffff", BG, 0.4)};
+    color: {mix(on_a, BG, 0.42)};
 }}
 
 QPushButton#Danger {{
@@ -258,14 +285,15 @@ QPushButton#Ghost {{
     padding: 6px 10px;
 }}
 QPushButton#Ghost:hover {{
-    background: {CARD_HOVER};
-    color: {TEXT};
+    background: {soft};
+    color: {ink};
+    border-color: {mix(a, BG, 0.35)};
 }}
 
 QPushButton#Play {{
     background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-                stop:0 {mix(a, "#ffffff", 0.18)}, stop:1 {a});
-    color: #ffffff;
+                stop:0 {play_top}, stop:1 {solid});
+    color: {on_a};
     border: none;
     border-radius: {RADIUS_CONTROL}px;
     font-size: 18px;
@@ -274,20 +302,29 @@ QPushButton#Play {{
 }}
 QPushButton#Play:hover {{
     background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-                stop:0 {mix(a, "#ffffff", 0.32)}, stop:1 {a_hover});
+                stop:0 {mix(solid, "#ffffff", 0.20)}, stop:1 {solid_hover});
+}}
+QPushButton#Play:pressed {{
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+                stop:0 {solid}, stop:1 {solid_dark});
 }}
 QPushButton#Play:disabled {{
     background: {CARD};
     color: {TEXT_MUTED};
+    border: none;
 }}
 
 QPushButton#Accent {{
     background: {soft};
-    color: {a};
-    border: 1px solid {mix(a, BG, 0.55)};
+    color: {ink};
+    border: 1px solid {mix(a, BG, 0.45)};
     font-weight: 700;
 }}
-QPushButton#Accent:hover {{ background: {accent_soft(accent_name, 70)}; }}
+QPushButton#Accent:hover {{
+    background: {accent_soft(accent_name, 70)};
+    color: {ink};
+    border-color: {a};
+}}
 
 QPushButton#Chip {{
     background: transparent;
@@ -298,12 +335,20 @@ QPushButton#Chip {{
     font-weight: 600;
     font-size: 12px;
 }}
+QPushButton#Chip:hover {{
+    color: {TEXT};
+    border-color: {mix(BORDER_LIGHT, a, 0.55)};
+}}
 QPushButton#Chip:checked {{
     background: {soft};
-    color: {a};
+    color: {ink};
     border-color: {a};
 }}
-QPushButton#Chip:hover {{ color: {TEXT}; }}
+QPushButton#Chip:checked:hover {{
+    background: {accent_soft(accent_name, 70)};
+    color: {ink};
+    border-color: {a};
+}}
 QPushButton#Chip:disabled {{
     color: {TEXT_MUTED};
     border: 1px solid {BORDER};
@@ -314,8 +359,8 @@ QLineEdit, QTextEdit, QPlainTextEdit, QSpinBox {{
     border: 1px solid {BORDER_LIGHT};
     border-radius: 10px;
     padding: 9px 12px;
-    selection-background-color: {a};
-    selection-color: #ffffff;
+    selection-background-color: {solid};
+    selection-color: {on_a};
 }}
 QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus, QSpinBox:focus {{
     border-color: {a};
@@ -331,6 +376,7 @@ QComboBox {{
     min-height: 20px;
 }}
 QComboBox:hover {{ border-color: {mix(BORDER_LIGHT, a, 0.4)}; }}
+QComboBox:focus, QComboBox:on {{ border-color: {a}; }}
 QComboBox::drop-down {{
     border: none;
     width: 26px;
@@ -375,7 +421,7 @@ QScrollBar::handle:vertical {{
     border-radius: 9px;
     min-height: 30px;
 }}
-QScrollBar::handle:vertical:hover {{ background: {TEXT_MUTED}; }}
+QScrollBar::handle:vertical:hover {{ background: {a}; }}
 QScrollBar:horizontal {{
     background: transparent;
     height: 11px;
@@ -386,6 +432,7 @@ QScrollBar::handle:horizontal {{
     border-radius: 9px;
     min-width: 30px;
 }}
+QScrollBar::handle:horizontal:hover {{ background: {a}; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; width: 0; }}
 QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
 QScrollArea > QWidget > QWidget {{ background: transparent; }}
@@ -410,6 +457,7 @@ QCheckBox::indicator:checked {{
     border-color: {a};
     image: none;
 }}
+QCheckBox::indicator:checked:hover {{ background: {a_hover}; border-color: {a_hover}; }}
 QCheckBox::indicator:unchecked:hover {{ background: {mix(BG, CARD, 0.55)}; }}
 QRadioButton::indicator:checked {{
     background: {a};
@@ -445,7 +493,14 @@ QListWidget::item {{
     margin: 1px 0;
 }}
 QListWidget::item:hover {{ background: {CARD_HOVER}; }}
-QListWidget::item:selected {{ background: {CARD_ACTIVE}; color: {TEXT}; }}
+QListWidget::item:selected, QTreeWidget::item:selected, QTableWidget::item:selected {{
+    background: {soft};
+    color: {TEXT};
+}}
+QListWidget::item:selected:hover, QTreeWidget::item:selected:hover,
+QTableWidget::item:selected:hover {{
+    background: {accent_soft(accent_name, 70)};
+}}
 
 QMenu {{
     background: {CARD};
@@ -457,7 +512,7 @@ QMenu::item {{
     padding: 6px 22px 6px 12px;
     border-radius: {RADIUS_CONTROL}px;
 }}
-QMenu::item:selected {{ background: {soft}; color: {a}; }}
+QMenu::item:selected {{ background: {soft}; color: {ink}; }}
 QMenu::separator {{ height: 1px; background: {BORDER}; margin: 5px 8px; }}
 
 QDialog {{ background: {BG}; }}
@@ -477,8 +532,11 @@ QTabBar::tab {{
     border-radius: 13px;
     font-weight: 600;
 }}
-QTabBar::tab:selected {{ background: {soft}; color: {a}; }}
-QTabBar::tab:hover {{ color: {TEXT}; }}
+QTabBar::tab:hover {{ background: {CARD_HOVER}; color: {TEXT}; }}
+QTabBar::tab:selected, QTabBar::tab:selected:hover {{
+    background: {soft};
+    color: {ink};
+}}
 """
     return _sanitize_css(css)
 

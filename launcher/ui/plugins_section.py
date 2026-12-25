@@ -53,9 +53,10 @@ class PluginsSection(FlatCard):
 
         head = QHBoxLayout()
         head.setSpacing(9)
-        ico = QLabel()
-        ico.setPixmap(icons.make_pixmap("puzzle", theme.accent(self.cfg.get("accent")), 20))
-        head.addWidget(ico)
+        self.head_ico = QLabel()
+        self.head_ico.setPixmap(
+            icons.make_pixmap("puzzle", theme.accent(self.cfg.get("accent")), 20))
+        head.addWidget(self.head_ico)
         head.addWidget(label(self.cfg.t("plugins_title"), size=15, bold=True))
         head.addStretch(1)
         root.addLayout(head)
@@ -395,7 +396,7 @@ class PluginsSection(FlatCard):
             text = self.cfg.t("plugins_update") if installed is not None else self.cfg.t("install")
             button = PrimaryButton(text)
             button.setFixedWidth(126)
-            button.setIcon(icons.make_icon("download", "#ffffff", 15))
+            button.set_accent_icon("download", 15)
             button.clicked.connect(lambda _=False, e=entry: self._install_catalog(e))
         lay.addWidget(button, 0, Qt.AlignVCenter)
 
@@ -508,7 +509,7 @@ class PluginsSection(FlatCard):
         row = QHBoxLayout()
         row.setSpacing(8)
         btn_zip = PrimaryButton(self.cfg.t("plugins_add_zip"))
-        btn_zip.setIcon(icons.make_icon("upload", "#ffffff", 15))
+        btn_zip.set_accent_icon("upload", 15)
         btn_zip.setIconSize(QSize(15, 15))
         btn_zip.clicked.connect(self._add_zip)
         row.addWidget(btn_zip)
@@ -614,6 +615,14 @@ class PluginsSection(FlatCard):
         if (self.tabs.currentIndex() == 1 and not self._catalog_loaded
                 and not self._catalog_loading):
             self.load_catalog()
+
+    def refresh_accent(self) -> None:
+        self.cfg = get_config()
+        self.head_ico.setPixmap(
+            icons.make_pixmap("puzzle", theme.accent(self.cfg.get("accent")), 20))
+        self.render_installed()
+        if self._catalog_loaded or self._catalog_loading:
+            self.render_catalog()
 
     def refresh_from_manager(self) -> None:
         self.cfg = get_config()

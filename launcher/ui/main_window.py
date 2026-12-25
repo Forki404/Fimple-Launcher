@@ -58,12 +58,22 @@ class NavButton(QFrame):
 
     def set_active(self, active: bool) -> None:
         self.active = active
-        color = theme.accent(get_config().get("accent")) if active else theme.TEXT_DIM
+        accent_name = get_config().get("accent", "blue")
+        color = theme.accent_ink(accent_name) if active else theme.TEXT_DIM
         self.icon.setPixmap(icons.make_pixmap(NAV_GLYPHS.get(self.key, "cube"), color, 18))
         self.text.setText(self._text)
         self.text.setStyleSheet(
             f"color:{color};background:transparent;"
             f"font-weight:{'700' if active else '400'};font-size:13px;")
+        if active:
+            bg = theme.accent_soft(accent_name, 46)
+            hover = theme.accent_soft(accent_name, 70)
+        else:
+            bg = "transparent"
+            hover = theme.CARD_HOVER
+        self.setStyleSheet(
+            f"#NavItem{{background:{bg};border-radius:10px;}}"
+            f"#NavItem:hover{{background:{hover};}}")
 
 
 NAV_GLYPHS = {k: g for k, g, _ in NAV}
@@ -250,13 +260,27 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("F5"), self).activated.connect(self.refresh_all)
 
     def apply_theme(self):
+        from PySide6.QtWidgets import QApplication
+
         accent = self.cfg.get("accent")
-        self.setStyleSheet(theme.stylesheet(accent))
+        css = theme.stylesheet(accent)
+        self.setStyleSheet(css)
+        app = QApplication.instance()
+        if app is not None:
+            app.setStyleSheet(css)
+            app.setWindowIcon(appicon.app_icon(theme.accent(accent)))
         self.brand_logo.setPixmap(appicon.app_pixmap(32, theme.accent(accent)))
         for key, btn in self.nav_buttons.items():
             btn.set_active(btn.key == self.current_page)
         self.version_label.setText(f"v{paths.app_version()}")
         self.setWindowIcon(appicon.app_icon(theme.accent(accent)))
+        for widget in self.findChildren(QWidget):
+            refresh = getattr(widget, "refresh_accent", None)
+            if callable(refresh):
+                try:
+                    refresh()
+                except Exception as exc:
+                    utils.log(f"Обновление акцента {type(widget).__name__}: {exc}", "WARN")
 
     def retranslate(self):
         self.cfg = get_config()

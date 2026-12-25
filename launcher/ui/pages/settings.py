@@ -95,9 +95,11 @@ class SettingsPage(QWidget):
 
     def _flash_scrollbar(self, _value: int) -> None:
         bar = self.scroll.verticalScrollBar()
+        accent = theme.accent(self.cfg.get("accent", "blue"))
         shown = self._SCROLLBAR_BASE + (
-            f"QScrollBar::handle:vertical{{background:{theme.TEXT_MUTED};}}"
-            f"QScrollBar::handle:vertical:hover{{background:{theme.TEXT_DIM};}}")
+            f"QScrollBar::handle:vertical{{background:{accent};}}"
+            f"QScrollBar::handle:vertical:hover{{"
+            f"background:{theme.mix(accent, '#ffffff', 0.25)};}}")
         if bar.styleSheet() != shown:
             bar.setStyleSheet(shown)
         self._scrollbar_timer.start(900)
@@ -119,9 +121,10 @@ class SettingsPage(QWidget):
         v.setContentsMargins(14, 11, 14, 12)
         v.setSpacing(11)
         head = QHBoxLayout()
-        ico = QLabel()
-        ico.setPixmap(icons.make_pixmap("user", theme.accent(self.cfg.get("accent")), 20))
-        head.addWidget(ico)
+        self.accounts_ico = QLabel()
+        self.accounts_ico.setPixmap(
+            icons.make_pixmap("user", theme.accent(self.cfg.get("accent")), 20))
+        head.addWidget(self.accounts_ico)
         head.addWidget(label(self.cfg.t("accounts"), size=15, bold=True))
         head.addStretch(1)
         self.btn_ely = GhostButton("Ely.by")
@@ -149,9 +152,10 @@ class SettingsPage(QWidget):
         v.setContentsMargins(14, 11, 14, 12)
         v.setSpacing(10)
         head = QHBoxLayout()
-        ico = QLabel()
-        ico.setPixmap(icons.make_pixmap("shield", theme.accent(self.cfg.get("accent")), 20))
-        head.addWidget(ico)
+        self.privacy_ico = QLabel()
+        self.privacy_ico.setPixmap(
+            icons.make_pixmap("shield", theme.accent(self.cfg.get("accent")), 20))
+        head.addWidget(self.privacy_ico)
         head.addWidget(label(self.cfg.t("sec_privacy"), size=15, bold=True))
         head.addStretch(1)
         v.addLayout(head)
@@ -200,7 +204,7 @@ class SettingsPage(QWidget):
                                   color=theme.TEXT_MUTED))
         h.addLayout(box, 1)
         if current and current.id == a.id:
-            h.addWidget(Badge("✓", theme.SUCCESS))
+            h.addWidget(Badge("✓", theme.accent(self.cfg.get("accent"))))
         else:
             btn = GhostButton(self.cfg.t("select"))
             btn.setFixedWidth(80)
@@ -259,9 +263,10 @@ class SettingsPage(QWidget):
         v.setContentsMargins(14, 11, 14, 12)
         v.setSpacing(12)
         head = QHBoxLayout()
-        ico = QLabel()
-        ico.setPixmap(icons.make_pixmap("cpu", theme.accent(self.cfg.get("accent")), 20))
-        head.addWidget(ico)
+        self.memory_ico = QLabel()
+        self.memory_ico.setPixmap(
+            icons.make_pixmap("cpu", theme.accent(self.cfg.get("accent")), 20))
+        head.addWidget(self.memory_ico)
         head.addWidget(label(self.cfg.t("ram"), size=15, bold=True))
         head.addStretch(1)
         self.ram_value = label("", size=14, bold=True, color=theme.accent(
@@ -361,9 +366,10 @@ class SettingsPage(QWidget):
         v.setContentsMargins(14, 11, 14, 12)
         v.setSpacing(10)
         head = QHBoxLayout()
-        ico = QLabel()
-        ico.setPixmap(icons.make_pixmap("sliders", theme.accent(self.cfg.get("accent")), 20))
-        head.addWidget(ico)
+        self.behavior_ico = QLabel()
+        self.behavior_ico.setPixmap(
+            icons.make_pixmap("sliders", theme.accent(self.cfg.get("accent")), 20))
+        head.addWidget(self.behavior_ico)
         head.addWidget(label(self.cfg.t("sec_behavior"), size=15, bold=True))
         head.addStretch(1)
         v.addLayout(head)
@@ -396,9 +402,10 @@ class SettingsPage(QWidget):
         v.setContentsMargins(14, 11, 14, 12)
         v.setSpacing(12)
         head = QHBoxLayout()
-        ico = QLabel()
-        ico.setPixmap(icons.make_pixmap("palette", theme.accent(self.cfg.get("accent")), 20))
-        head.addWidget(ico)
+        self.appearance_ico = QLabel()
+        self.appearance_ico.setPixmap(
+            icons.make_pixmap("palette", theme.accent(self.cfg.get("accent")), 20))
+        head.addWidget(self.appearance_ico)
         head.addWidget(label(self.cfg.t("sec_appearance"), size=15, bold=True))
         head.addStretch(1)
         v.addLayout(head)
@@ -450,7 +457,7 @@ class SettingsPage(QWidget):
             if btn is None:
                 continue
             picked = name == current
-            btn.set_color("#ffffff" if picked else hexc)
+            btn.set_color(theme.on_accent(name) if picked else hexc)
             btn.setStyleSheet(
                 f"QPushButton{{background:{hexc};border-radius:15px;"
                 f"border:2px solid {'#ffffff' if picked else 'transparent'};}}")
@@ -462,6 +469,24 @@ class SettingsPage(QWidget):
         self.w.apply_theme()
         self.w.refresh_all()
         toast(self, f"{self.cfg.t('accent')}: {ACCENTS[name]}", "success")
+
+    def refresh_accent(self) -> None:
+        self.cfg = get_config()
+        accent = theme.accent(self.cfg.get("accent", "blue"))
+        for label_widget, glyph in (
+                (self.accounts_ico, "user"),
+                (self.privacy_ico, "shield"),
+                (self.memory_ico, "cpu"),
+                (self.behavior_ico, "sliders"),
+                (self.appearance_ico, "palette"),
+                (self.paths_ico, "folder")):
+            label_widget.setPixmap(icons.make_pixmap(glyph, accent, 20))
+        self.about_btn.setIcon(icons.make_icon("info", accent, 16))
+        self.btn_ely.setIcon(icons.ely_logo_icon(16, accent))
+        self.ram_value.setStyleSheet(
+            f"color:{accent};background:transparent;font-weight:700;")
+        self._paint_accents()
+        self._render_accounts()
 
     def _on_jvm(self, text: str):
         if self._loading:
@@ -475,9 +500,10 @@ class SettingsPage(QWidget):
         v.setContentsMargins(14, 11, 14, 12)
         v.setSpacing(10)
         head = QHBoxLayout()
-        ico = QLabel()
-        ico.setPixmap(icons.make_pixmap("folder", theme.accent(self.cfg.get("accent")), 20))
-        head.addWidget(ico)
+        self.paths_ico = QLabel()
+        self.paths_ico.setPixmap(
+            icons.make_pixmap("folder", theme.accent(self.cfg.get("accent")), 20))
+        head.addWidget(self.paths_ico)
         head.addWidget(label(self.cfg.t("sec_paths"), size=15, bold=True))
         head.addStretch(1)
         v.addLayout(head)
