@@ -231,8 +231,8 @@ def i_close(p: QPainter, s: float) -> None:
 def i_user(p: QPainter, s: float) -> None:
     c = p.pen().color().name()
     _pen(p, c, s * 0.075)
-    p.drawEllipse(QPointF(s * .5, s * .36), s * .17, s * .17)
-    p.drawArc(QRectF(s * .22, s * .56, s * .56, s * .5), 180 * 16, 180 * 16)
+    p.drawEllipse(QPointF(s * .5, s * .335), s * .155, s * .155)
+    p.drawArc(QRectF(s * .19, s * .61, s * .62, s * .44), 0, 180 * 16)
 
 
 def i_globe(p: QPainter, s: float) -> None:

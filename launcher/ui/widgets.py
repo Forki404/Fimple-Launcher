@@ -493,6 +493,10 @@ class SearchBox(QLineEdit):
 
 
 class Toast(QFrame):
+    SHADOW_PAD = 8
+    CARD_HEIGHT = 48
+    RADIUS = 12
+
     def __init__(self, parent, text: str = "", kind: str = "info", msec: int = 3200):
         super().__init__(parent)
         colors = {
@@ -500,22 +504,29 @@ class Toast(QFrame):
             "warning": theme.WARNING, "error": theme.DANGER,
         }
         color = colors.get(kind, theme.INFO)
+        self._color = QColor(color)
         icon_name = {"info": "info", "success": "check", "warning": "alert",
                      "error": "close"}.get(kind, "info")
-        self.setFixedHeight(46)
-        self.setStyleSheet(
-            f"background:{theme.CARD};border:1px solid {theme.BORDER_LIGHT};"
-            f"border-left:3px solid {color};border-radius:10px;")
+        self.setFixedHeight(self.CARD_HEIGHT + self.SHADOW_PAD * 2)
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(12, 6, 14, 6)
-        lay.setSpacing(10)
+        lay.setContentsMargins(self.SHADOW_PAD + 13, self.SHADOW_PAD,
+                               self.SHADOW_PAD + 16, self.SHADOW_PAD)
+        lay.setSpacing(11)
+
         ico = QLabel()
+        ico.setFixedSize(30, 30)
+        ico.setAlignment(Qt.AlignCenter)
         ico.setPixmap(icons.make_pixmap(icon_name, color, 18))
-        lay.addWidget(ico)
+        c = self._color
+        ico.setStyleSheet(
+            f"background:rgba({c.red()}, {c.green()}, {c.blue()}, 0.16);"
+            "border:none;border-radius:9px;")
+        lay.addWidget(ico, 0, Qt.AlignVCenter)
+
         txt = QLabel(text)
         txt.setFont(theme.ui_font(12, 600))
-        txt.setStyleSheet(f"color:{theme.TEXT};background:transparent;")
-        lay.addWidget(txt)
+        txt.setStyleSheet(f"color:{theme.TEXT};background:transparent;border:none;")
+        lay.addWidget(txt, 0, Qt.AlignVCenter)
         lay.addStretch(1)
 
         self._effect = QGraphicsOpacityEffect(self)
@@ -530,6 +541,29 @@ class Toast(QFrame):
         self._anim.start()
         QTimer.singleShot(msec, self._fade_out)
 
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing, True)
+        pad = self.SHADOW_PAD
+        card = QRectF(pad + 0.5, pad + 0.5,
+                      self.width() - pad * 2 - 1, self.height() - pad * 2 - 1)
+        radius = self.RADIUS
+
+        p.setPen(Qt.NoPen)
+        for spread, offset, alpha in ((4.0, 2.0, 14), (2.5, 2.0, 22), (1.0, 2.0, 30)):
+            shadow = card.adjusted(-spread, -spread + offset, spread, spread + offset)
+            p.setBrush(QColor(0, 0, 0, alpha))
+            p.drawRoundedRect(shadow, radius + spread, radius + spread)
+
+        grad = QLinearGradient(card.topLeft(), card.bottomLeft())
+        grad.setColorAt(0.0, QColor(theme.mix(theme.CARD, "#ffffff", 0.045)))
+        grad.setColorAt(1.0, QColor(theme.mix(theme.CARD, theme.BG, 0.18)))
+        p.setBrush(grad)
+        edge = QColor(theme.mix(theme.BORDER_LIGHT, self._color.name(), 0.42))
+        p.setPen(QPen(edge, 1.0))
+        p.drawRoundedRect(card, radius, radius)
+        p.end()
+
     def _fade_out(self) -> None:
         self._anim.stop()
         self._anim.setStartValue(self._effect.opacity())
@@ -543,9 +577,11 @@ def toast(parent, text: str, kind: str = "info", msec: int = 3200) -> Toast:
     win = parent.window() if hasattr(parent, "window") else parent
     t = Toast(win, text, kind, msec)
     t.adjustSize()
-    t.setFixedWidth(min(t.sizeHint().width() + 8, max(260, win.width() - 60)))
-    t.move(max(12, win.width() - t.width() - 24),
-           max(12, win.height() - t.height() - 24))
+    max_w = max(220, win.width() - 60)
+    t.setFixedWidth(min(max(t.sizeHint().width() + 8, 260), max_w))
+    gap = 24 - Toast.SHADOW_PAD
+    t.move(max(12, win.width() - t.width() - gap),
+           max(12, win.height() - t.height() - gap))
     t.raise_()
     return t
 
