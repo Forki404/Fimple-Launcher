@@ -283,13 +283,24 @@ def i_cpu(p: QPainter, s: float) -> None:
 
 def i_palette(p: QPainter, s: float) -> None:
     c = p.pen().color().name()
-    _pen(p, c, s * 0.07)
-    p.drawEllipse(QPointF(s * .5, s * .5), s * .36, s * .36)
-    for cx, cy in ((.38, .38), (.62, .38), (.38, .62)):
-        p.setPen(Qt.NoPen)
-        p.setBrush(QBrush(QColor(c)))
-        p.drawEllipse(QPointF(s * cx, s * cy), s * .06, s * .06)
-        p.setBrush(Qt.NoBrush)
+    _pen(p, c, s * 0.072)
+    path = QPainterPath()
+    path.moveTo(s * .50, s * .12)
+    path.cubicTo(s * .75, s * .12, s * .91, s * .28, s * .91, s * .47)
+    path.cubicTo(s * .91, s * .57, s * .84, s * .64, s * .75, s * .64)
+    path.lineTo(s * .66, s * .64)
+    path.cubicTo(s * .58, s * .64, s * .54, s * .71, s * .58, s * .78)
+    path.cubicTo(s * .61, s * .83, s * .58, s * .88, s * .51, s * .88)
+    path.cubicTo(s * .29, s * .88, s * .11, s * .72, s * .10, s * .50)
+    path.cubicTo(s * .09, s * .29, s * .27, s * .12, s * .50, s * .12)
+    path.closeSubpath()
+    p.drawPath(path)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QBrush(QColor(c)))
+    for cx, cy, r in ((.31, .51, .060), (.38, .31, .060),
+                      (.57, .27, .060), (.73, .43, .060)):
+        p.drawEllipse(QPointF(s * cx, s * cy), s * r, s * r)
+    p.setBrush(Qt.NoBrush)
 
 
 def i_grass(p: QPainter, s: float) -> None:

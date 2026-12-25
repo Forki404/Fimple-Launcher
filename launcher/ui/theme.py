@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import re
+
 from .. import paths, utils
 
+from PySide6.QtCore import QLibraryInfo, QTranslator
 from PySide6.QtGui import QColor, QFont, QFontDatabase
 
 from ..config import ACCENTS
@@ -38,8 +41,29 @@ GAP_WIDE = 14
 PAD_PAGE = 18
 PAD_CARD = 13
 
+_HEX_COLOR_RE = re.compile(r"^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
+
+
+def normalize_hex(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    match = _HEX_COLOR_RE.match(value.strip())
+    if not match:
+        return None
+    raw = match.group(1)
+    if len(raw) == 3:
+        raw = "".join(ch * 2 for ch in raw)
+    return f"#{raw.lower()}"
+
+
 def accent(name: str = "blue") -> str:
-    return ACCENTS.get(name, ACCENTS["blue"])
+    if isinstance(name, str):
+        if name in ACCENTS:
+            return ACCENTS[name]
+        custom = normalize_hex(name)
+        if custom:
+            return custom
+    return ACCENTS["blue"]
 
 def accent_soft(name: str = "blue", alpha: int = 38) -> str:
     c = QColor(accent(name))
@@ -69,6 +93,28 @@ def accent_solid(name: str = "blue") -> str:
 
 def accent_ink(name: str = "blue") -> str:
     return mix(accent(name), "#ffffff", 0.40)
+
+
+_QT_TRANSLATORS: list[QTranslator] = []
+
+
+def install_qt_translator(lang: str) -> None:
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication.instance()
+    if app is None:
+        return
+    for translator in _QT_TRANSLATORS:
+        app.removeTranslator(translator)
+    _QT_TRANSLATORS.clear()
+    if not lang or lang == "en":
+        return
+    path = QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
+    translator = QTranslator()
+    if translator.load(f"qtbase_{lang}", path):
+        app.installTranslator(translator)
+        _QT_TRANSLATORS.append(translator)
+
 
 def ui_font(size: int = 13, weight: int = 400) -> QFont:
     for family in ("Segoe UI Variable Text", "Segoe UI", "Inter", "SF Pro Text",
@@ -366,6 +412,14 @@ QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus, QSpinBox:focus {{
     border-color: {a};
     background: {mix(BG, CARD, 0.55)};
 }}
+QLineEdit#AccentHex {{
+    font-family: "Cascadia Code", "JetBrains Mono", "Consolas", monospace;
+    padding: 6px 10px;
+}}
+QLineEdit#AccentHex[invalid="true"],
+QLineEdit#AccentHex[invalid="true"]:focus {{
+    border-color: {DANGER};
+}}
 QLineEdit::placeholder {{ color: {TEXT_MUTED}; }}
 
 QComboBox {{
@@ -541,8 +595,6 @@ QTabBar::tab:selected, QTabBar::tab:selected:hover {{
     return _sanitize_css(css)
 
 def _sanitize_css(css: str) -> str:
-    import re
-
     if not css.strip():
         return ""
 

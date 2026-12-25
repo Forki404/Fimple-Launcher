@@ -284,6 +284,7 @@ class MainWindow(QMainWindow):
 
     def retranslate(self):
         self.cfg = get_config()
+        theme.install_qt_translator(self.cfg.lang)
         self.setWindowTitle(self.cfg.t("app_title"))
         self.version_label.setToolTip(self.cfg.t("version_menu_hint"))
         if self._version_menu is not None:

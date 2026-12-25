@@ -53,6 +53,7 @@ def main(argv: Optional[list] = None) -> int:
     app.setApplicationVersion(paths.app_version())
     app.setOrganizationName("Forki404")
     acc = get_config()
+    theme.install_qt_translator(acc.lang)
     app.setStyleSheet(theme.stylesheet(acc.get("accent")))
     app.setWindowIcon(appicon.app_icon(theme.accent(acc.get("accent"))))
     _install_excepthook(app)

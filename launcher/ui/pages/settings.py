@@ -3,9 +3,10 @@ from __future__ import annotations
 from typing import List, Optional
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFrame,
-                               QGridLayout, QHBoxLayout, QLabel, QLineEdit, QScrollArea,
-                               QSlider, QVBoxLayout, QWidget)
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QColorDialog, QComboBox, QDialog,
+                               QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel,
+                               QLineEdit, QScrollArea, QSlider, QVBoxLayout, QWidget)
 
 from ... import accounts as accmod
 from ... import java as javamod
@@ -422,6 +423,7 @@ class SettingsPage(QWidget):
         row.addStretch(1)
         v.addLayout(row)
 
+        v.addWidget(label(self.cfg.t("accent"), obj="Dim"))
         colors = QHBoxLayout()
         colors.setSpacing(9)
         self.accent_buttons: dict = {}
@@ -432,8 +434,27 @@ class SettingsPage(QWidget):
             btn.setToolTip(hexc)
             self.accent_buttons[name] = btn
             colors.addWidget(btn)
+        self.accent_custom_btn = IconButton("palette", "#ffffff", 30)
+        self.accent_custom_btn.setFixedSize(30, 30)
+        self.accent_custom_btn.setToolTip(self.cfg.t("accent_custom_hint"))
+        self.accent_custom_btn.setAccessibleName(self.cfg.t("accent_custom"))
+        self.accent_custom_btn.clicked.connect(self._pick_custom_accent)
+        colors.addWidget(self.accent_custom_btn)
+
+        self.accent_hex = QLineEdit()
+        self.accent_hex.setObjectName("AccentHex")
+        self.accent_hex.setFixedWidth(112)
+        self.accent_hex.setPlaceholderText("#FF6B35")
+        self.accent_hex.setFont(theme.mono_font(12))
+        self.accent_hex.setToolTip(self.cfg.t("accent_hex_hint"))
+        self.accent_hex.setAccessibleName("HEX")
+        self.accent_hex.editingFinished.connect(self._apply_hex_accent)
+        colors.addWidget(self.accent_hex)
         colors.addStretch(1)
         v.addLayout(colors)
+        self.accent_hex_error = label("", size=11, color=theme.DANGER)
+        self.accent_hex_error.hide()
+        v.addWidget(self.accent_hex_error)
         self._paint_accents()
 
         self.jvm_edit = QLineEdit()
@@ -451,24 +472,88 @@ class SettingsPage(QWidget):
             self.w.retranslate()
 
     def _paint_accents(self) -> None:
-        current = self.cfg.get("accent")
+        current_hex = theme.accent(self.cfg.get("accent"))
+        picked_preset = next((name for name, hexc in ACCENTS.items()
+                              if hexc.lower() == current_hex), None)
         for name, hexc in ACCENTS.items():
             btn = self.accent_buttons.get(name)
             if btn is None:
                 continue
-            picked = name == current
-            btn.set_color(theme.on_accent(name) if picked else hexc)
+            picked = name == picked_preset
+            btn.set_color(theme.on_accent(hexc) if picked else hexc)
             btn.setStyleSheet(
                 f"QPushButton{{background:{hexc};border-radius:15px;"
                 f"border:2px solid {'#ffffff' if picked else 'transparent'};}}")
 
-    def _set_accent(self, name: str):
-        self.cfg.set("accent", name)
+        custom_picked = picked_preset is None
+        if custom_picked:
+            self.accent_custom_btn.setIcon(
+                icons.make_icon("check", theme.on_accent(current_hex), 16))
+            self.accent_custom_btn.setStyleSheet(
+                f"QPushButton{{background:{current_hex};border-radius:15px;"
+                "border:2px solid #ffffff;}")
+        else:
+            self.accent_custom_btn.setIcon(icons.make_icon("palette", "#ffffff", 16))
+            self.accent_custom_btn.setStyleSheet(
+                "QPushButton{background:qlineargradient(x1:0, y1:0, x2:1, y2:1,"
+                "stop:0 #ff5f6d, stop:0.25 #f59e0b, stop:0.5 #22c55e,"
+                "stop:0.75 #3b82f6, stop:1 #a855f7);border-radius:15px;"
+                "border:2px solid transparent;}")
+        self._sync_accent_hex(current_hex)
+        self._set_accent_hex_invalid(False)
+
+    def _sync_accent_hex(self, color: str) -> None:
+        if not hasattr(self, "accent_hex"):
+            return
+        text = color.upper()
+        if self.accent_hex.text() != text:
+            self.accent_hex.setText(text)
+
+    def _set_accent_hex_invalid(self, invalid: bool) -> None:
+        if not hasattr(self, "accent_hex"):
+            return
+        if bool(self.accent_hex.property("invalid")) != invalid:
+            self.accent_hex.setProperty("invalid", invalid)
+            style = self.accent_hex.style()
+            style.unpolish(self.accent_hex)
+            style.polish(self.accent_hex)
+            self.accent_hex.update()
+        self.accent_hex_error.setText(self.cfg.t("accent_hex_invalid") if invalid else "")
+        self.accent_hex_error.setVisible(invalid)
+
+    def _apply_hex_accent(self) -> None:
+        if self._loading:
+            return
+        color = theme.normalize_hex(self.accent_hex.text())
+        if color is None:
+            self._set_accent_hex_invalid(True)
+            return
+        self._set_accent(color)
+
+    def _pick_custom_accent(self) -> None:
+        dlg = QColorDialog(QColor(theme.accent(self.cfg.get("accent"))), self)
+        dlg.setWindowTitle(self.cfg.t("accent_color_dialog"))
+        dlg.setOption(QColorDialog.ColorDialogOption.DontUseNativeDialog, True)
+        dlg.setStyleSheet(theme.stylesheet(self.cfg.get("accent")))
+        if dlg.exec() == QDialog.DialogCode.Accepted:
+            color = dlg.selectedColor()
+            if color.isValid():
+                self._set_accent(color.name())
+        dlg.deleteLater()
+
+    def _set_accent(self, value: str):
+        if value not in ACCENTS:
+            color = theme.normalize_hex(value)
+            if color is None:
+                return
+            value = next((name for name, hexc in ACCENTS.items()
+                          if hexc.lower() == color), color)
+        self.cfg.set("accent", value)
         self.cfg.save()
         self._paint_accents()
         self.w.apply_theme()
         self.w.refresh_all()
-        toast(self, f"{self.cfg.t('accent')}: {ACCENTS[name]}", "success")
+        toast(self, f"{self.cfg.t('accent')}: {theme.accent(value).upper()}", "success")
 
     def refresh_accent(self) -> None:
         self.cfg = get_config()
