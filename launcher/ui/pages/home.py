@@ -109,11 +109,7 @@ class HomePage(QWidget):
         self.btn_mods.clicked.connect(lambda: self.request_page.emit("mods"))
         self.btn_folder = GhostButton(self.cfg.t("open_folder"), icon_name="folder")
         self.btn_folder.clicked.connect(self._open_folder)
-        self.btn_java = GhostButton(self.cfg.t("nav_java"), icon_name="coffee")
-        self.btn_java.clicked.connect(lambda: self.request_page.emit("java"))
-        self.btn_new = GhostButton(self.cfg.t("create_instance"), icon_name="plus")
-        self.btn_new.clicked.connect(lambda: self.request_page.emit("instances"))
-        for b in (self.btn_mods, self.btn_folder, self.btn_java, self.btn_new):
+        for b in (self.btn_mods, self.btn_folder):
             row.addWidget(b)
         pl.addLayout(row)
         left.addWidget(self.play_card)
