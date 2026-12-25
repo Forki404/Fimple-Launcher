@@ -35,13 +35,13 @@ class HomePage(QWidget):
         root.setSpacing(12)
 
         head = QHBoxLayout()
-        self.hello = ElidedLabel("", size=25, bold=True)
-        self.subtitle = ElidedLabel("", size=13, color=theme.TEXT_DIM)
-        hb = QVBoxLayout()
-        hb.setSpacing(3)
-        hb.addWidget(self.hello)
-        hb.addWidget(self.subtitle)
-        head.addLayout(hb, 1)
+        self.hello = ElidedLabel("", size=36, bold=True)
+        family = theme.display_font_family()
+        family_css = f"font-family:'{family}';" if family else ""
+        self.hello.setStyleSheet(
+            f"{family_css} font-size:36px; font-weight:700; "
+            f"color:{theme.TEXT}; background:transparent;")
+        head.addWidget(self.hello, 1)
         self.tip = FlatCard()
         self.tip.setFixedWidth(340)
         tip_lay = QVBoxLayout(self.tip)
@@ -260,7 +260,6 @@ class HomePage(QWidget):
         name = cfg.mask_text(cfg.get("nickname") or "Player")
         self.hello.setText(f"Привет, {name}" if cfg.lang == "ru"
                            else f"Hello, {name}")
-        self.subtitle.setText(cfg.random_tip())
         self.tip_text.setText(cfg.random_tip())
         self.tip.setVisible(True)
 

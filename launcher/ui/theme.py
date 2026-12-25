@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from .. import utils
+from .. import paths, utils
 
 from PySide6.QtGui import QColor, QFont, QFontDatabase
 
@@ -62,6 +62,28 @@ def ui_font(size: int = 13, weight: int = 400) -> QFont:
             f.setHintingPreference(QFont.PreferFullHinting)
             return f
     return QFont("", size)
+
+_DISPLAY_FAMILY: str | None = None
+
+
+def display_font_family() -> str:
+    global _DISPLAY_FAMILY
+    if _DISPLAY_FAMILY is not None:
+        return _DISPLAY_FAMILY
+    _DISPLAY_FAMILY = ""
+    for folder in (paths.resource_dir(), paths.base_dir()):
+        font_path = folder / "assets" / "fonts" / "Unbounded-Bold.ttf"
+        if not font_path.is_file():
+            continue
+        font_id = QFontDatabase.addApplicationFont(str(font_path))
+        if font_id == -1:
+            continue
+        families = QFontDatabase.applicationFontFamilies(font_id)
+        if families:
+            _DISPLAY_FAMILY = families[0]
+            break
+    return _DISPLAY_FAMILY
+
 
 def mono_font(size: int = 12) -> QFont:
     for family in ("Cascadia Code", "JetBrains Mono", "Consolas", "DejaVu Sans Mono",

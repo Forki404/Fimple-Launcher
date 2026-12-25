@@ -125,6 +125,9 @@ def build_executable(version: str, onefile: bool, icon: Path) -> Path:
             logo = folder / name
             if logo.is_file():
                 command += ["--add-data", f"{logo}{os.pathsep}{dest}"]
+    font_dir = ROOT / "assets" / "fonts"
+    if font_dir.is_dir():
+        command += ["--add-data", f"{font_dir}{os.pathsep}assets/fonts"]
     command.append("--onefile" if onefile else "--onedir")
     command.append(str(ENTRY))
 
