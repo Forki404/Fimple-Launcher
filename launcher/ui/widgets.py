@@ -10,7 +10,8 @@ from PySide6.QtGui import (QColor, QFont, QFontMetrics, QIcon, QLinearGradient, 
                            QPainterPath, QPen, QPixmap)
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QGraphicsOpacityEffect,
                                QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea,
-                               QSizePolicy, QVBoxLayout, QWidget)
+                               QSizePolicy, QSlider, QTabBar, QTabWidget, QVBoxLayout,
+                               QWidget)
 
 from ..config import get_config
 from . import icons, theme
@@ -215,6 +216,9 @@ class ComboBox(QComboBox):
         super().__init__(parent)
         self.setCursor(Qt.PointingHandCursor)
 
+    def wheelEvent(self, event):
+        event.ignore()
+
     def paintEvent(self, event):
         super().paintEvent(event)
         p = QPainter(self)
@@ -250,6 +254,22 @@ class ComboBox(QComboBox):
     def leaveEvent(self, event):
         super().leaveEvent(event)
         self.update()
+
+
+class Slider(QSlider):
+    def wheelEvent(self, event):
+        event.ignore()
+
+
+class TabBar(QTabBar):
+    def wheelEvent(self, event):
+        event.ignore()
+
+
+class TabWidget(QTabWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setTabBar(TabBar(self))
 
 
 class Avatar(QWidget):

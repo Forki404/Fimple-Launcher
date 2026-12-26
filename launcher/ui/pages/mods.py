@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import List, Optional
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import (QButtonGroup, QComboBox, QHBoxLayout, QLabel, QTabWidget,
+from PySide6.QtWidgets import (QButtonGroup, QComboBox, QHBoxLayout, QLabel,
                                QVBoxLayout, QWidget)
 
 from ... import instances as instmod
@@ -13,7 +13,7 @@ from ...config import get_config
 from .. import dialogs, icons, theme
 from ..widgets import (Badge, Card, Chip, ComboBox, ElidedLabel, FlatCard,
                        GhostButton, IconButton, PrimaryButton, ScrollArea, SearchBox,
-                       label, network_image, spacer, toast)
+                       TabWidget, label, network_image, spacer, toast)
 
 LOADER_FILTERS = [("fabric", "Fabric"), ("forge", "Forge"), ("neoforge", "NeoForge"),
                   ("quilt", "Quilt")]
@@ -56,7 +56,7 @@ class ModsPage(QWidget):
         head.addWidget(self.btn_folder)
         root.addLayout(head)
 
-        self.tabs = QTabWidget()
+        self.tabs = TabWidget()
         self.tabs.setDocumentMode(True)
         self.tab_installed = QWidget()
         self.tab_search = QWidget()

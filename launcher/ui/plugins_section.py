@@ -6,14 +6,14 @@ from typing import List
 
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QFontMetrics
-from PySide6.QtWidgets import (QDialog, QFileDialog, QHBoxLayout, QLabel, QTabWidget,
+from PySide6.QtWidgets import (QDialog, QFileDialog, QHBoxLayout, QLabel,
                                QVBoxLayout, QWidget)
 
 from .. import paths, plugins as plugin_core, utils
 from ..config import get_config
 from . import dialogs, icons, theme
 from .widgets import (Badge, ElidedLabel, FlatCard, GhostButton, IconButton,
-                      PrimaryButton, ScrollArea, SearchBox, ToggleSwitch,
+                      PrimaryButton, ScrollArea, SearchBox, TabWidget, ToggleSwitch,
                       developer_badge, label, toast)
 
 
@@ -61,7 +61,7 @@ class PluginsSection(FlatCard):
         head.addStretch(1)
         root.addLayout(head)
 
-        self.tabs = QTabWidget()
+        self.tabs = TabWidget()
         self.tabs.setDocumentMode(True)
         self.tabs.setMinimumHeight(340)
         self.tab_installed = QWidget()

@@ -6,7 +6,7 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QColorDialog, QComboBox, QDialog,
                                QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel,
-                               QLineEdit, QScrollArea, QSlider, QVBoxLayout, QWidget)
+                               QLineEdit, QScrollArea, QVBoxLayout, QWidget)
 
 from ... import accounts as accmod
 from ... import java as javamod
@@ -15,7 +15,7 @@ from ...config import ACCENTS, get_config, suggested_ram_mb, total_ram_mb
 from .. import dialogs, icons, theme
 from ..plugins_section import PluginsSection
 from ..widgets import (Avatar, Badge, Card, Chip, ComboBox, ElidedLabel, FlatCard,
-                       GhostButton, IconButton, PrimaryButton, RoundCheckBox,
+                       GhostButton, IconButton, PrimaryButton, RoundCheckBox, Slider,
                        label, spacer, toast)
 
 
@@ -281,7 +281,7 @@ class SettingsPage(QWidget):
         self.auto_ram.stateChanged.connect(self._on_auto_ram)
         v.addWidget(self.auto_ram)
 
-        self.slider = QSlider(Qt.Horizontal)
+        self.slider = Slider(Qt.Horizontal)
         self.slider.setMinimumHeight(24)
         total = total_ram_mb()
         self.slider.setRange(512, max(2048, total))
