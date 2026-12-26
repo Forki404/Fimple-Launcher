@@ -20,16 +20,18 @@ from ..widgets import (Avatar, Badge, Card, Chip, ComboBox, ElidedLabel, FlatCar
 
 
 class SettingsPage(QWidget):
-    _SCROLLBAR_BASE = ("QScrollBar:vertical{background:transparent;width:11px;"
-                       "margin:2px;}"
-                       "QScrollBar::handle:vertical{border-radius:9px;"
-                       "min-height:30px;}"
-                       "QScrollBar::add-line,QScrollBar::sub-line"
-                       "{height:0;width:0;border:none;background:transparent;}"
-                       "QScrollBar::add-page,QScrollBar::sub-page"
-                       "{background:transparent;}")
-    _SCROLLBAR_HIDDEN = (_SCROLLBAR_BASE +
-                         "QScrollBar::handle:vertical{background:transparent;}")
+    def _scrollbar_css(self, handle_color: Optional[str] = None) -> str:
+        radius = 0 if theme.is_minecraft() else 9
+        handle = (f"background:{handle_color};" if handle_color
+                  else "background:transparent;")
+        return ("QScrollBar:vertical{background:transparent;width:11px;"
+                "margin:2px;}"
+                f"QScrollBar::handle:vertical{{border-radius:{radius}px;"
+                f"min-height:30px;{handle}}}"
+                "QScrollBar::add-line,QScrollBar::sub-line"
+                "{height:0;width:0;border:none;background:transparent;}"
+                "QScrollBar::add-page,QScrollBar::sub-page"
+                "{background:transparent;}")
 
     def __init__(self, window):
         super().__init__()
@@ -74,7 +76,7 @@ class SettingsPage(QWidget):
         scroll.setWidget(inner)
         root.addWidget(scroll, 1)
         bar = scroll.verticalScrollBar()
-        bar.setStyleSheet(self._SCROLLBAR_HIDDEN)
+        bar.setStyleSheet(self._scrollbar_css())
         self._scrollbar_timer = QTimer(self)
         self._scrollbar_timer.setSingleShot(True)
         self._scrollbar_timer.timeout.connect(self._hide_scrollbar)
@@ -97,18 +99,18 @@ class SettingsPage(QWidget):
     def _flash_scrollbar(self, _value: int) -> None:
         bar = self.scroll.verticalScrollBar()
         accent = theme.accent(self.cfg.get("accent", "blue"))
-        shown = self._SCROLLBAR_BASE + (
-            f"QScrollBar::handle:vertical{{background:{accent};}}"
+        shown = self._scrollbar_css(accent) + (
             f"QScrollBar::handle:vertical:hover{{"
-            f"background:{theme.mix(accent, '#ffffff', 0.25)};}}")
+            f"background:{theme.mix(accent, theme.HILITE, 0.25)};}}")
         if bar.styleSheet() != shown:
             bar.setStyleSheet(shown)
         self._scrollbar_timer.start(900)
 
     def _hide_scrollbar(self) -> None:
         bar = self.scroll.verticalScrollBar()
-        if bar.styleSheet() != self._SCROLLBAR_HIDDEN:
-            bar.setStyleSheet(self._SCROLLBAR_HIDDEN)
+        hidden = self._scrollbar_css()
+        if bar.styleSheet() != hidden:
+            bar.setStyleSheet(hidden)
 
     def show_accounts(self) -> None:
         self.scroll.verticalScrollBar().setValue(0)
@@ -457,6 +459,22 @@ class SettingsPage(QWidget):
         v.addWidget(self.accent_hex_error)
         self._paint_accents()
 
+        row = QHBoxLayout()
+        row.setSpacing(10)
+        row.addWidget(label(self.cfg.t("theme"), obj="Dim"))
+        self.theme_combo = ComboBox()
+        self.theme_combo.setCursor(Qt.PointingHandCursor)
+        self.theme_combo.setMinimumWidth(200)
+        for name, key in (
+                (theme.THEME_FIMPLE, "theme_fimple"),
+                (theme.THEME_MINECRAFT, "theme_minecraft"),
+                (theme.THEME_MINECRAFT_DARK, "theme_minecraft_dark")):
+            self.theme_combo.addItem(self.cfg.t(key), name)
+        self.theme_combo.currentIndexChanged.connect(self._on_theme_combo)
+        row.addWidget(self.theme_combo)
+        row.addStretch(1)
+        v.addLayout(row)
+
         self.jvm_edit = QLineEdit()
         self.jvm_edit.setPlaceholderText("-XX:+UseZGC -Xss1M")
         self.jvm_edit.textChanged.connect(self._on_jvm)
@@ -475,30 +493,61 @@ class SettingsPage(QWidget):
         current_hex = theme.accent(self.cfg.get("accent"))
         picked_preset = next((name for name, hexc in ACCENTS.items()
                               if hexc.lower() == current_hex), None)
+        minecraft = theme.is_minecraft()
         for name, hexc in ACCENTS.items():
             btn = self.accent_buttons.get(name)
             if btn is None:
                 continue
             picked = name == picked_preset
             btn.set_color(theme.on_accent(hexc) if picked else hexc)
-            btn.setStyleSheet(
-                f"QPushButton{{background:{hexc};border-radius:15px;"
-                f"border:2px solid {'#ffffff' if picked else 'transparent'};}}")
+            if minecraft:
+                if picked:
+                    btn.setStyleSheet(
+                        f"QPushButton{{background:{hexc};border-radius:0px;"
+                        f"border:2px solid {theme.HILITE};"
+                        f"border-right-color:{theme.SHADOW};"
+                        f"border-bottom-color:{theme.SHADOW};}}")
+                else:
+                    btn.setStyleSheet(
+                        f"QPushButton{{background:{hexc};border-radius:0px;"
+                        f"border:2px solid {theme.SHADOW};"
+                        f"border-top-color:{theme.HILITE};"
+                        f"border-left-color:{theme.HILITE};}}")
+            else:
+                btn.setStyleSheet(
+                    f"QPushButton{{background:{hexc};border-radius:15px;"
+                    f"border:2px solid {'#ffffff' if picked else 'transparent'};}}")
 
         custom_picked = picked_preset is None
         if custom_picked:
             self.accent_custom_btn.setIcon(
                 icons.make_icon("check", theme.on_accent(current_hex), 16))
-            self.accent_custom_btn.setStyleSheet(
-                f"QPushButton{{background:{current_hex};border-radius:15px;"
-                "border:2px solid #ffffff;}")
+            if minecraft:
+                self.accent_custom_btn.setStyleSheet(
+                    f"QPushButton{{background:{current_hex};border-radius:0px;"
+                    f"border:2px solid {theme.HILITE};"
+                    f"border-right-color:{theme.SHADOW};"
+                    f"border-bottom-color:{theme.SHADOW};}}")
+            else:
+                self.accent_custom_btn.setStyleSheet(
+                    f"QPushButton{{background:{current_hex};border-radius:15px;"
+                    "border:2px solid #ffffff;}")
         else:
             self.accent_custom_btn.setIcon(icons.make_icon("palette", "#ffffff", 16))
-            self.accent_custom_btn.setStyleSheet(
-                "QPushButton{background:qlineargradient(x1:0, y1:0, x2:1, y2:1,"
-                "stop:0 #ff5f6d, stop:0.25 #f59e0b, stop:0.5 #22c55e,"
-                "stop:0.75 #3b82f6, stop:1 #a855f7);border-radius:15px;"
-                "border:2px solid transparent;}")
+            if minecraft:
+                self.accent_custom_btn.setStyleSheet(
+                    "QPushButton{background:qlineargradient(x1:0, y1:0, x2:1, y2:1,"
+                    "stop:0 #ff5f6d, stop:0.25 #f59e0b, stop:0.5 #22c55e,"
+                    "stop:0.75 #3b82f6, stop:1 #a855f7);border-radius:0px;"
+                    f"border:2px solid {theme.SHADOW};"
+                    f"border-top-color:{theme.HILITE};"
+                    f"border-left-color:{theme.HILITE};}}")
+            else:
+                self.accent_custom_btn.setStyleSheet(
+                    "QPushButton{background:qlineargradient(x1:0, y1:0, x2:1, y2:1,"
+                    "stop:0 #ff5f6d, stop:0.25 #f59e0b, stop:0.5 #22c55e,"
+                    "stop:0.75 #3b82f6, stop:1 #a855f7);border-radius:15px;"
+                    "border:2px solid transparent;}")
         self._sync_accent_hex(current_hex)
         self._set_accent_hex_invalid(False)
 
@@ -540,6 +589,37 @@ class SettingsPage(QWidget):
             if color.isValid():
                 self._set_accent(color.name())
         dlg.deleteLater()
+
+    def _sync_theme_combo(self) -> None:
+        current = self.cfg.get("theme", theme.THEME_FIMPLE)
+        if current not in theme.THEMES:
+            current = theme.THEME_FIMPLE
+        idx = self.theme_combo.findData(current)
+        if idx >= 0 and self.theme_combo.currentIndex() != idx:
+            self.theme_combo.blockSignals(True)
+            self.theme_combo.setCurrentIndex(idx)
+            self.theme_combo.blockSignals(False)
+
+    def _on_theme_combo(self, idx: int) -> None:
+        if self._loading:
+            return
+        name = self.theme_combo.itemData(idx)
+        if name:
+            self._set_theme(name)
+
+    def _set_theme(self, name: str) -> None:
+        if self._loading or name not in theme.THEMES:
+            return
+        current = self.cfg.get("theme", theme.THEME_FIMPLE)
+        if name == current and theme.current_theme() == name:
+            self._sync_theme_combo()
+            return
+        self.cfg.set("theme", name)
+        self.cfg.save()
+        theme.set_theme(name)
+        self.w.apply_theme(rebuild=True)
+        toast(self, f"{self.cfg.t('theme')}: {self.cfg.t('theme_' + name)}",
+              "success")
 
     def _set_accent(self, value: str):
         if value not in ACCENTS:
@@ -649,6 +729,7 @@ class SettingsPage(QWidget):
         idx = self.lang_combo.findData(cfg.lang)
         if idx >= 0:
             self.lang_combo.setCurrentIndex(idx)
+        self._sync_theme_combo()
         self.jvm_edit.setText(cfg.get("jvm_args") or "")
         self._loading = False
         self._paint_accents()

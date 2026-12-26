@@ -188,9 +188,10 @@ class IconButton(QPushButton):
         self.setIconSize(QSize(self._icon_size, self._icon_size))
         self.setFlat(True)
         self.setCursor(Qt.PointingHandCursor)
+        hover_radius = 0 if theme.is_minecraft() else 8
         self.setStyleSheet("QPushButton{background:transparent;border:none;}"
                            f"QPushButton:hover{{background:{theme.CARD_HOVER};"
-                           "border-radius:8px;}")
+                           f"border-radius:{hover_radius}px;}}")
         if tip:
             self.setToolTip(tip)
 
@@ -287,6 +288,17 @@ class Avatar(QWidget):
             scaled = self._pix.scaled(
                 QSize(d, d), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
             p.drawPixmap(0, 0, scaled)
+        elif theme.is_minecraft():
+            hue = sum(ord(c) for c in self._letter) % 360
+            p.fillRect(box, QColor.fromHsv(hue, 110, 150))
+            p.setPen(QPen(QColor(theme.OUTLINE), 2.0))
+            p.setBrush(Qt.NoBrush)
+            p.drawRect(box.adjusted(1.0, 1.0, -1.0, -1.0))
+            f = QFont(theme.ui_font(0, 700))
+            f.setPixelSize(int(d * 0.46))
+            p.setFont(f)
+            p.setPen(QColor("#ffffff"))
+            p.drawText(box, Qt.AlignCenter, self._letter)
         else:
             hue = sum(ord(c) for c in self._letter) % 360
             top = QColor.fromHsv(hue, 90, 150)
@@ -327,9 +339,46 @@ class RoundCheckBox(QCheckBox):
         w = h + self.GAP + self.fontMetrics().horizontalAdvance(self.text())
         return QSize(w, h)
 
+    def _paint_minecraft(self, p: QPainter) -> None:
+        p.setRenderHint(QPainter.Antialiasing, False)
+        d = self.SIZE
+        size = d - 2
+        box = QRectF(1, (self.height() - size) / 2, size, size)
+        if self.isChecked():
+            accent = theme.accent_solid(self._accent())
+            p.fillRect(box, QColor(accent))
+            p.setPen(QPen(QColor(theme.mix(accent, "#ffffff", 0.45)), 2))
+            p.drawLine(box.topLeft(), box.topRight())
+            p.drawLine(box.topLeft(), box.bottomLeft())
+            p.setPen(QPen(QColor(theme.mix(accent, "#000000", 0.35)), 2))
+            p.drawLine(box.bottomLeft(), box.bottomRight())
+            p.drawLine(box.topRight(), box.bottomRight())
+            pen = QPen(QColor(theme.on_accent(self._accent())), 2.4)
+            pen.setCapStyle(Qt.SquareCap)
+            pen.setJoinStyle(Qt.MiterJoin)
+            p.setPen(pen)
+            path = QPainterPath()
+            path.moveTo(box.left() + box.width() * 0.24, box.top() + box.height() * 0.52)
+            path.lineTo(box.left() + box.width() * 0.43, box.top() + box.height() * 0.72)
+            path.lineTo(box.left() + box.width() * 0.78, box.top() + box.height() * 0.30)
+            p.drawPath(path)
+        else:
+            p.fillRect(box, QColor(theme.mix(theme.BG, theme.CARD, 0.35)))
+            edge = theme.accent(self._accent()) if (self.underMouse() and self.isEnabled()) else theme.SHADOW
+            p.setPen(QPen(QColor(edge), 2))
+            p.drawLine(box.topLeft(), box.topRight())
+            p.drawLine(box.topLeft(), box.bottomLeft())
+            p.setPen(QPen(QColor(theme.HILITE), 2))
+            p.drawLine(box.bottomLeft(), box.bottomRight())
+            p.drawLine(box.topRight(), box.bottomRight())
+
     def paintEvent(self, event):
         super().paintEvent(event)
         p = QPainter(self)
+        if theme.is_minecraft():
+            self._paint_minecraft(p)
+            p.end()
+            return
         p.setRenderHint(QPainter.Antialiasing, True)
         d = self.SIZE
         inset = 0.75
@@ -428,8 +477,47 @@ class ToggleSwitch(QCheckBox):
     def hitButton(self, pos: QPoint) -> bool:
         return self.rect().contains(pos)
 
+    def _paint_minecraft(self, p: QPainter) -> None:
+        p.setRenderHint(QPainter.Antialiasing, False)
+        enabled = self.isEnabled()
+        accent = theme.accent_solid(self._accent_name)
+        track = QRectF(1, 1, self.WIDTH - 2, self.HEIGHT - 2)
+        t = self._offset
+        off_fill = QColor(theme.mix(theme.BG, theme.CARD, 0.35))
+        on_fill = QColor(accent)
+        fill = QColor(
+            int(off_fill.red() + (on_fill.red() - off_fill.red()) * t),
+            int(off_fill.green() + (on_fill.green() - off_fill.green()) * t),
+            int(off_fill.blue() + (on_fill.blue() - off_fill.blue()) * t),
+        )
+        if not enabled:
+            fill = QColor(theme.mix(fill.name(), theme.BG, 0.55))
+        p.fillRect(track, fill)
+        edge_top = QColor(theme.SHADOW)
+        edge_bottom = QColor(theme.HILITE)
+        if self.underMouse() and enabled:
+            edge_top = QColor(theme.accent(self._accent_name))
+        p.setPen(QPen(edge_top, 2))
+        p.drawLine(track.topLeft(), track.topRight())
+        p.drawLine(track.topLeft(), track.bottomLeft())
+        p.setPen(QPen(edge_bottom, 2))
+        p.drawLine(track.bottomLeft(), track.bottomRight())
+        p.drawLine(track.topRight(), track.bottomRight())
+        margin = 4.0
+        diameter = self.HEIGHT - margin * 2
+        travel = self.WIDTH - diameter - margin * 2
+        knob = QRectF(margin + travel * t, margin, diameter, diameter)
+        knob_color = theme.HILITE if theme.is_light() else theme.TEXT_DIM
+        p.fillRect(knob, QColor(knob_color if enabled else theme.TEXT_MUTED))
+        p.setPen(QPen(QColor(theme.OUTLINE), 1))
+        p.drawRect(knob)
+
     def paintEvent(self, event):
         p = QPainter(self)
+        if theme.is_minecraft():
+            self._paint_minecraft(p)
+            p.end()
+            return
         p.setRenderHint(QPainter.Antialiasing, True)
         enabled = self.isEnabled()
         accent = theme.accent_solid(self._accent_name)
@@ -509,11 +597,15 @@ class Badge(QLabel):
         c = QColor(color)
         bg = f"rgba({c.red()}, {c.green()}, {c.blue()}, 0.18)"
         border = f"rgba({c.red()}, {c.green()}, {c.blue()}, 0.36)"
-        fg = theme.mix(color, "#ffffff", 0.34)
+        fg = theme.badge_fg(color)
         padding = "0px 4px" if self._compact else "2px 7px"
-        radius = 7 if self._compact else theme.RADIUS_BADGE
+        if theme.is_minecraft():
+            radius = 0
+        else:
+            radius = 7 if self._compact else theme.RADIUS_BADGE
+        border_w = 2 if theme.is_minecraft() else 1
         self.setStyleSheet(
-            f"background:{bg};color:{fg};border:1px solid {border};"
+            f"background:{bg};color:{fg};border:{border_w}px solid {border};"
             f"border-radius:{radius}px;padding:{padding};"
             "font-weight:700;font-size:11px;")
 
@@ -586,13 +678,14 @@ class Toast(QFrame):
         ico = QLabel()
         ico.setFixedSize(30, 30)
         ico.setAlignment(Qt.AlignCenter)
-        ico_color = theme.mix(color, "#ffffff", 0.28)
+        ico_color = theme.toast_icon_fg(color)
         ico.setPixmap(icons.make_pixmap(icon_name, ico_color, 18))
         c = self._color
+        ico_radius = 0 if theme.is_minecraft() else 9
         ico.setStyleSheet(
             f"background:rgba({c.red()}, {c.green()}, {c.blue()}, 0.18);"
             f"border:1px solid rgba({c.red()}, {c.green()}, {c.blue()}, 0.34);"
-            "border-radius:9px;")
+            f"border-radius:{ico_radius}px;")
         lay.addWidget(ico, 0, Qt.AlignVCenter)
 
         txt = QLabel(text)
@@ -615,10 +708,21 @@ class Toast(QFrame):
 
     def paintEvent(self, event):
         p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing, True)
         pad = self.SHADOW_PAD
         card = QRectF(pad + 0.5, pad + 0.5,
                       self.width() - pad * 2 - 1, self.height() - pad * 2 - 1)
+        if theme.is_minecraft():
+            p.setRenderHint(QPainter.Antialiasing, False)
+            p.fillRect(card, QColor(theme.CARD))
+            p.setPen(QPen(QColor(theme.SHADOW), 2))
+            p.drawLine(card.topRight(), card.bottomRight())
+            p.drawLine(card.bottomLeft(), card.bottomRight())
+            p.setPen(QPen(QColor(theme.HILITE), 2))
+            p.drawLine(card.topLeft(), card.topRight())
+            p.drawLine(card.topLeft(), card.bottomLeft())
+            p.end()
+            return
+        p.setRenderHint(QPainter.Antialiasing, True)
         radius = self.RADIUS
 
         p.setPen(Qt.NoPen)
@@ -694,18 +798,28 @@ class InstanceIcon(QWidget):
 
     def paintEvent(self, e):
         p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing, True)
         s = min(self.width(), self.height())
         rect = QRect(0, 0, s, s)
-        c = QColor(self._color)
-        grad = QLinearGradient(rect.topLeft(), rect.bottomRight())
-        grad.setColorAt(0, c.lighter(135).name())
-        grad.setColorAt(1, c.darker(125).name())
-        path = QPainterPath()
-        path.addRoundedRect(0, 0, s, s, s * 0.26, s * 0.26)
-        p.fillPath(path, grad)
-        p.setPen(QColor(255, 255, 255, 40))
-        p.drawPath(path)
+        if theme.is_minecraft():
+            p.setRenderHint(QPainter.Antialiasing, False)
+            p.fillRect(rect, QColor(self._color))
+            p.setPen(QPen(QColor(theme.mix(self._color, "#ffffff", 0.42)), 3))
+            p.drawLine(1, 2, s - 1, 2)
+            p.drawLine(2, 1, 2, s - 1)
+            p.setPen(QPen(QColor(theme.mix(self._color, "#000000", 0.42)), 3))
+            p.drawLine(0, s - 2, s, s - 2)
+            p.drawLine(s - 2, 0, s - 2, s)
+        else:
+            p.setRenderHint(QPainter.Antialiasing, True)
+            c = QColor(self._color)
+            grad = QLinearGradient(rect.topLeft(), rect.bottomRight())
+            grad.setColorAt(0, c.lighter(135).name())
+            grad.setColorAt(1, c.darker(125).name())
+            path = QPainterPath()
+            path.addRoundedRect(0, 0, s, s, s * 0.26, s * 0.26)
+            p.fillPath(path, grad)
+            p.setPen(QColor(255, 255, 255, 40))
+            p.drawPath(path)
 
         inner = s * 0.52
         pm = icons.make_pixmap(self._glyph, "#ffffff", int(inner), ratio=8.0)

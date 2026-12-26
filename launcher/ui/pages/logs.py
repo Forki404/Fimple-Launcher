@@ -88,8 +88,9 @@ class LogsPage(QWidget):
         box.setFont(theme.mono_font(12))
         box.setLineWrapMode(QPlainTextEdit.NoWrap)
         box.setStyleSheet(
-            f"QPlainTextEdit{{background:{theme.BG};border:none;border-radius:8px;"
-            f"color:{theme.TEXT_DIM};padding:10px;}}")
+            f"QPlainTextEdit{{background:{theme.CONSOLE_BG};"
+            f"border-radius:{theme.RADIUS_CONTROL}px;"
+            f"color:{theme.CONSOLE_FG};padding:10px;}}")
         return box
 
     def refresh(self):

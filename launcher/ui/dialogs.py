@@ -997,25 +997,38 @@ class VersionMenu(QFrame):
         lay.addWidget(self.retry_btn, 0, Qt.AlignHCenter)
 
         success_bg = f"rgba(34, 197, 94, 0.12)"
+        if theme.is_minecraft():
+            menu_border = (f"border: 2px solid {theme.SHADOW};"
+                           f"border-top-color: {theme.HILITE};"
+                           f"border-left-color: {theme.HILITE};")
+            row_border = (f"border: 2px solid {theme.SHADOW};"
+                          f"border-top-color: {theme.HILITE};"
+                          f"border-left-color: {theme.HILITE};")
+            row_hover_border = theme.accent(accent_name)
+        else:
+            menu_border = f"border: 1px solid {theme.BORDER_LIGHT};"
+            row_border = "border: 1px solid transparent;"
+            row_hover_border = theme.BORDER_LIGHT
+        row_radius = theme.RADIUS_CONTROL
         self.setStyleSheet(theme.stylesheet(accent_name) + f"""
         #VersionMenu {{
             background: {theme.CARD};
-            border: 1px solid {theme.BORDER_LIGHT};
+            {menu_border}
             border-radius: {theme.RADIUS_PANEL}px;
         }}
         #VersionRow {{
             background: transparent;
-            border: 1px solid transparent;
-            border-radius: 10px;
+            {row_border}
+            border-radius: {row_radius}px;
         }}
         #VersionRow:hover {{
             background: {theme.CARD_HOVER};
-            border-color: {theme.BORDER_LIGHT};
+            border-color: {row_hover_border};
         }}
         #VersionRowLatest {{
             background: {success_bg};
             border: 1px solid {theme.mix(theme.SUCCESS, theme.BORDER, 0.45)};
-            border-radius: 10px;
+            border-radius: {row_radius}px;
         }}
         #VersionRowLatest:hover {{
             background: rgba(34, 197, 94, 0.20);
@@ -1024,7 +1037,7 @@ class VersionMenu(QFrame):
         #VersionRowCurrent {{
             background: {theme.accent_soft(accent_name, 48)};
             border: 1px solid {a};
-            border-radius: 10px;
+            border-radius: {row_radius}px;
         }}
         #VersionRowCurrent:hover {{
             background: {theme.accent_soft(accent_name, 64)};

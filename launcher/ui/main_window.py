@@ -40,8 +40,9 @@ class NavButton(QFrame):
         self.setObjectName("NavItem")
         self.setCursor(Qt.PointingHandCursor)
         self.setFixedHeight(42)
+        self._radius = 0 if theme.is_minecraft() else 10
         self.setStyleSheet(
-            f"#NavItem{{background:transparent;border-radius:10px;}}"
+            f"#NavItem{{background:transparent;border-radius:{self._radius}px;}}"
             f"#NavItem:hover{{background:{theme.CARD_HOVER};}}")
         lay = QHBoxLayout(self)
         lay.setContentsMargins(11, 0, 11, 0)
@@ -62,6 +63,7 @@ class NavButton(QFrame):
         color = theme.accent_ink(accent_name) if active else theme.TEXT_DIM
         self.icon.setPixmap(icons.make_pixmap(NAV_GLYPHS.get(self.key, "cube"), color, 18))
         self.text.setText(self._text)
+        self.text.setFont(theme.ui_font(13, 700 if active else 400))
         self.text.setStyleSheet(
             f"color:{color};background:transparent;"
             f"font-weight:{'700' if active else '400'};font-size:13px;")
@@ -71,9 +73,17 @@ class NavButton(QFrame):
         else:
             bg = "transparent"
             hover = theme.CARD_HOVER
-        self.setStyleSheet(
-            f"#NavItem{{background:{bg};border-radius:10px;}}"
-            f"#NavItem:hover{{background:{hover};}}")
+        radius = 0 if theme.is_minecraft() else 10
+        if theme.is_minecraft():
+            border = (f"border:2px solid {theme.accent(accent_name)};"
+                      if active else "border:2px solid transparent;")
+            self.setStyleSheet(
+                f"#NavItem{{background:{bg};{border}border-radius:0px;}}"
+                f"#NavItem:hover{{background:{hover};}}")
+        else:
+            self.setStyleSheet(
+                f"#NavItem{{background:{bg};border-radius:{radius}px;}}"
+                f"#NavItem:hover{{background:{hover};}}")
 
 
 NAV_GLYPHS = {k: g for k, g, _ in NAV}
@@ -131,6 +141,7 @@ class MainWindow(QMainWindow):
         self.setMinimumSize(QSize(980, 640))
         self.setWindowIcon(appicon.app_icon(theme.accent(self.cfg.get("accent"))))
 
+        self._apply_app_theme()
         self._build()
         self.apply_theme()
         self.switch_page("home")
@@ -259,16 +270,53 @@ class MainWindow(QMainWindow):
                 QShortcut(QKeySequence(keys), self).activated.connect(slot)
         QShortcut(QKeySequence("F5"), self).activated.connect(self.refresh_all)
 
-    def apply_theme(self):
+    def _restyle_chrome(self):
+        self.brand_text.setFont(theme.ui_font(17, 700))
+        self.brand_text.setStyleSheet(
+            f"color:{theme.TEXT};background:transparent;font-weight:700;font-size:17px;")
+        if theme.is_minecraft():
+            self.account_btn.setStyleSheet(
+                f"#AccountCard{{background:{theme.CARD};"
+                f"border:2px solid {theme.SHADOW};"
+                f"border-top-color:{theme.HILITE};"
+                f"border-left-color:{theme.HILITE};"
+                f"border-radius:{theme.RADIUS_CONTROL}px;}}")
+        else:
+            self.account_btn.setStyleSheet(
+                f"#AccountCard{{background:{theme.CARD};"
+                f"border:1px solid {theme.BORDER};"
+                f"border-radius:{theme.RADIUS_CONTROL}px;}}")
+        self.account_name.setFont(theme.ui_font(12, 700))
+        self.account_type.setFont(theme.ui_font(10))
+        self.account_type.setStyleSheet(f"color:{theme.TEXT_MUTED};background:transparent;")
+        self.version_label.setFont(theme.ui_font(10))
+        self.version_label.setStyleSheet(f"color:{theme.TEXT_MUTED};background:transparent;")
+        self.account_settings_btn.set_color(theme.TEXT_MUTED)
+        self.account_settings_btn.setStyleSheet(
+            "QPushButton{background:transparent;border:none;}"
+            f"QPushButton:hover{{background:{theme.CARD_HOVER};"
+            f"border-radius:{theme.RADIUS_BADGE}px;}}")
+
+    def _apply_app_theme(self) -> str:
         from PySide6.QtWidgets import QApplication
 
         accent = self.cfg.get("accent")
+        theme.set_theme(self.cfg.get("theme", theme.THEME_FIMPLE))
         css = theme.stylesheet(accent)
         self.setStyleSheet(css)
         app = QApplication.instance()
         if app is not None:
             app.setStyleSheet(css)
+            theme.apply_app_font(app)
             app.setWindowIcon(appicon.app_icon(theme.accent(accent)))
+        return css
+
+    def apply_theme(self, rebuild: bool = False):
+        self._apply_app_theme()
+        if rebuild:
+            self.rebuild_pages()
+        accent = self.cfg.get("accent")
+        self._restyle_chrome()
         self.brand_logo.setPixmap(appicon.app_pixmap(32, theme.accent(accent)))
         for key, btn in self.nav_buttons.items():
             btn.set_active(btn.key == self.current_page)
@@ -282,21 +330,7 @@ class MainWindow(QMainWindow):
                 except Exception as exc:
                     utils.log(f"Обновление акцента {type(widget).__name__}: {exc}", "WARN")
 
-    def retranslate(self):
-        self.cfg = get_config()
-        theme.install_qt_translator(self.cfg.lang)
-        self.setWindowTitle(self.cfg.t("app_title"))
-        self.version_label.setToolTip(self.cfg.t("version_menu_hint"))
-        if self._version_menu is not None:
-            try:
-                self._version_menu.close()
-            except Exception:
-                pass
-        for key, btn in self.nav_buttons.items():
-            text_key = next(t for k, _g, t in NAV if k == key)
-            btn._text = self.cfg.t(text_key)
-            btn.text.setText(btn._text)
-            btn.set_active(key == self.current_page)
+    def rebuild_pages(self):
         old = self.stack
         new_stack = QStackedWidget()
         for key, _g, _t in NAV:
@@ -315,8 +349,24 @@ class MainWindow(QMainWindow):
         self.pages["home"].request_page.connect(self.switch_page)
         self.switch_page(self.current_page, force=True)
         self.refresh_all()
-        self.apply_theme()
         self.plugins.rebind_ui()
+
+    def retranslate(self):
+        self.cfg = get_config()
+        theme.install_qt_translator(self.cfg.lang)
+        self.setWindowTitle(self.cfg.t("app_title"))
+        self.version_label.setToolTip(self.cfg.t("version_menu_hint"))
+        if self._version_menu is not None:
+            try:
+                self._version_menu.close()
+            except Exception:
+                pass
+        for key, btn in self.nav_buttons.items():
+            text_key = next(t for k, _g, t in NAV if k == key)
+            btn._text = self.cfg.t(text_key)
+            btn.text.setText(btn._text)
+            btn.set_active(key == self.current_page)
+        self.apply_theme(rebuild=True)
 
     def _make_page(self, key: str) -> QWidget:
         if key == "home":

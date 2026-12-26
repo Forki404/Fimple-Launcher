@@ -200,10 +200,18 @@ class HomePage(QWidget):
         cap.setToolTip(text)
         cap.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
         cap.setContentsMargins(8, 2, 8, 2)
-        cap.setStyleSheet(
-            f"background:{theme.CARD_ACTIVE};color:{theme.TEXT};"
-            f"border:1px solid {theme.BORDER_LIGHT};"
-            f"border-radius:{theme.RADIUS_BADGE}px;")
+        if theme.is_minecraft():
+            cap.setStyleSheet(
+                f"background:{theme.CARD};color:{theme.TEXT};"
+                f"border:2px solid {theme.SHADOW};"
+                f"border-top-color:{theme.HILITE};"
+                f"border-left-color:{theme.HILITE};"
+                "border-radius:0px;")
+        else:
+            cap.setStyleSheet(
+                f"background:{theme.CARD_ACTIVE};color:{theme.TEXT};"
+                f"border:1px solid {theme.BORDER_LIGHT};"
+                f"border-radius:{theme.RADIUS_BADGE}px;")
         cap.adjustSize()
         return cap
 
@@ -221,20 +229,41 @@ class HomePage(QWidget):
             dim = theme.mix(theme.CARD, theme.BG, 0.45)
             btn.setEnabled(False)
             btn.setToolTip(self.cfg.t("loader_soon_hint"))
-            btn.setStyleSheet(
-                f"QPushButton{{background:{dim};border:1px solid {theme.BORDER};"
-                f"border-radius:10px;font-weight:600;text-align:left;"
-                f"padding-left:12px;color:{theme.TEXT_MUTED};}}"
-                f"QPushButton:disabled{{background:{dim};"
-                f"border:1px solid {theme.BORDER};color:{theme.TEXT_MUTED};}}")
+            if theme.is_minecraft():
+                btn.setStyleSheet(
+                    f"QPushButton{{background:{dim};border:2px solid {theme.SHADOW};"
+                    f"border-top-color:{theme.HILITE};border-left-color:{theme.HILITE};"
+                    "border-radius:0px;font-weight:700;text-align:left;"
+                    f"padding-left:12px;color:{theme.TEXT_MUTED};}}"
+                    f"QPushButton:disabled{{background:{dim};"
+                    f"border:2px solid {theme.SHADOW};"
+                    f"border-top-color:{theme.HILITE};border-left-color:{theme.HILITE};"
+                    f"color:{theme.TEXT_MUTED};}}")
+            else:
+                btn.setStyleSheet(
+                    f"QPushButton{{background:{dim};border:1px solid {theme.BORDER};"
+                    f"border-radius:10px;font-weight:600;text-align:left;"
+                    f"padding-left:12px;color:{theme.TEXT_MUTED};}}"
+                    f"QPushButton:disabled{{background:{dim};"
+                    f"border:1px solid {theme.BORDER};color:{theme.TEXT_MUTED};}}")
         else:
-            btn.setStyleSheet(
-                f"QPushButton{{background:{theme.CARD};"
-                f"border:1px solid {theme.BORDER_LIGHT};"
-                f"border-radius:10px;font-weight:600;text-align:left;"
-                f"padding-left:12px;color:{theme.TEXT};}}"
-                f"QPushButton:hover{{background:{theme.CARD_HOVER};"
-                f"border-color:{color};}}")
+            if theme.is_minecraft():
+                btn.setStyleSheet(
+                    f"QPushButton{{background:{theme.CARD};"
+                    f"border:2px solid {theme.SHADOW};"
+                    f"border-top-color:{theme.HILITE};border-left-color:{theme.HILITE};"
+                    "border-radius:0px;font-weight:700;text-align:left;"
+                    f"padding-left:12px;color:{theme.TEXT};}}"
+                    f"QPushButton:hover{{background:{theme.CARD_HOVER};"
+                    f"border-color:{color};}}")
+            else:
+                btn.setStyleSheet(
+                    f"QPushButton{{background:{theme.CARD};"
+                    f"border:1px solid {theme.BORDER_LIGHT};"
+                    f"border-radius:10px;font-weight:600;text-align:left;"
+                    f"padding-left:12px;color:{theme.TEXT};}}"
+                    f"QPushButton:hover{{background:{theme.CARD_HOVER};"
+                    f"border-color:{color};}}")
             btn.clicked.connect(lambda _=False, l=loader: self.w.start_install(l))
         return btn
 
