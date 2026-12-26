@@ -9,6 +9,15 @@
       "description": "Падающие снежинки поверх интерфейса лаунчера. Скорость и плотность снегопада настраиваются в разделе «Снегопад».",
       "download": "https://raw.githubusercontent.com/Forki404/FLp-WinterVibe/main/snowfall_plugin.zip",
       "sha256": "ed746ad1acbb860318a7a0c34de8cb259d18f0058b3e47aa6af9ac75a871782b"
+    },
+    {
+      "id": "fabric_optimizer",
+      "name": "Fabric Optimizer",
+      "version": "1.0.0",
+      "author": "Forki404",
+      "description": "Добавляет в меню инстанса Fabric пункт «Оптимизировать»: скачивает с Modrinth Sodium, Entity Culling, FerriteCore, Lithium, ModernFix и Fabric API под версию сборки и предупреждает, если какого-то мода для неё нет.",
+      "download": "https://raw.githubusercontent.com/Forki404/FLp-FabricOptimizer/main/fabric_optimizer.zip",
+      "sha256": "7eec24f745b7366dbdde214221cc9b6a62f8539812d14f7a709b3a9c5b72f48f"
     }
   ]
 }
