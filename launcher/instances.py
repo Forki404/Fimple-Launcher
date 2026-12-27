@@ -423,13 +423,14 @@ class _MllProgress:
             self._max = int(value)
         except (TypeError, ValueError):
             self._max = None
+        self._last_pct = -1
 
     def set_progress(self, value) -> None:
         try:
             count = float(value)
         except (TypeError, ValueError):
             return
-        if self._max:
+        if self._max is not None:
             total = self._max if self._max > 0 else 1
             pct = int(min(100, max(0, count / total * 100)))
         else:
@@ -440,10 +441,30 @@ class _MllProgress:
         if self._progress:
             self._progress(pct, 100, pct)
 
+    @staticmethod
+    def _display_status(text: str) -> Optional[str]:
+        value = text.strip()
+        if not value:
+            return None
+        low = value.lower()
+        if low.startswith("download "):
+            if low in ("download libraries", "download assets",
+                       "download mrpack files"):
+                return value
+            return None
+        if low.startswith("running processor "):
+            return "Running processor"
+        if low.startswith("extract "):
+            if low == "extract overrides":
+                return value
+            return "Extracting"
+        return value
+
     def set_status(self, text) -> None:
         text = str(text)
-        if self._status:
-            self._status(text)
+        visible = self._display_status(text)
+        if visible is not None and self._status:
+            self._status(visible)
         if self._log:
             self._log(text)
 

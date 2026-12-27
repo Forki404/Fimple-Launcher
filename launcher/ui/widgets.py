@@ -969,14 +969,18 @@ class ProgressRow(QWidget):
         self.cancel_btn.setEnabled(True)
         self.status.setText(text)
         if percent >= 0:
+            value = max(0, min(100, int(percent)))
             self.bar.setRange(0, 100)
-            self.bar.setValue(max(0, min(100, percent)))
-            self.pct.setText(f"{int(percent)}%")
+            self.bar.setValue(value)
+            self.pct.setText(f"{value}%")
         else:
             from PySide6.QtWidgets import QProgressBar
 
             self.bar.setRange(0, 0)
             self.pct.setText("")
+
+    def set_status(self, text: str) -> None:
+        self.status.setText(text)
 
     def set_done(self, text: str) -> None:
         from PySide6.QtWidgets import QProgressBar

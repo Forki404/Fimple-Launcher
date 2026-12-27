@@ -28,6 +28,9 @@ class HomePage(QWidget):
         self._building = False
         self._recent_cols_now = 0
         self._stat_icons: list[tuple[QLabel, str]] = []
+        self._status_text = ""
+        self._stage_text = ""
+        self._progress_detail = ""
         self._build()
 
     def _build(self):
@@ -451,19 +454,51 @@ class HomePage(QWidget):
         else:
             utils.open_path(paths.data_dir())
 
+    def _progress_text(self, detail: str = "") -> str:
+        task = getattr(self, "_status_text", "") or ""
+        stage = getattr(self, "_stage_text", "") or ""
+        if task and stage:
+            task_key = task.rstrip("… .").strip()
+            stage_key = stage.rstrip("… .").strip()
+            base = task if task_key.startswith(stage_key) else f"{task} · {stage}"
+        else:
+            base = stage or task
+        if detail and base:
+            return f"{base}  {detail}"
+        return detail or base
+
     def show_progress(self, text: str = "", percent: int = -1):
         self._status_text = text or ""
+        self._stage_text = ""
+        self._progress_detail = ""
         self.progress.setVisible(True)
-        if text:
-            self.progress.set(text, percent)
+        self.progress.set(self._progress_text(), percent)
+
+    def set_status(self, text: str = ""):
+        self._stage_text = text or ""
+        self.progress.set_status(self._progress_text(
+            getattr(self, "_progress_detail", "")))
 
     def set_progress(self, downloaded: int, total: int, percent: int):
+        try:
+            downloaded = max(0, int(downloaded or 0))
+            total = max(0, int(total or 0))
+            pct = max(0, min(100, int(percent or 0)))
+        except (TypeError, ValueError):
+            downloaded, total, pct = 0, 0, 0
+        bar_pct = pct
         if total > 0 and total != 100:
-            size_text = f"{paths.human_size(downloaded)} / {paths.human_size(total)}"
+            detail = f"{paths.human_size(downloaded)} / {paths.human_size(total)}"
+        elif total == 0 and downloaded > 0:
+            detail = paths.human_size(downloaded)
+            bar_pct = -1
         else:
-            size_text = f"{percent}%"
-        text = f"{getattr(self, '_status_text', '')}  {size_text}".strip()
-        self.progress.set(text, percent)
+            detail = ""
+        self._progress_detail = detail
+        self.progress.set(self._progress_text(detail), bar_pct)
 
     def hide_progress(self):
+        self._status_text = ""
+        self._stage_text = ""
+        self._progress_detail = ""
         self.progress.setVisible(False)

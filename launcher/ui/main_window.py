@@ -534,7 +534,8 @@ class MainWindow(QMainWindow):
 
         self.worker = background(
             work, on_result=lambda version_id: self._install_done(loader, mc, version_id),
-            on_error=self._install_error, parent=self)
+            on_error=self._install_error, parent=self,
+            on_progress=self._home_progress, on_status=self._home_status)
 
     def _install_done(self, loader: str, mc: str, version_id: str):
         cfg = get_config()
@@ -557,10 +558,20 @@ class MainWindow(QMainWindow):
         if cfg.get("auto_play"):
             QTimer.singleShot(700, lambda: self.launch_instance(inst))
 
+    def _home_progress(self, downloaded: int, total: int, percent: int):
+        home = self.pages.get("home")
+        if home is not None:
+            home.set_progress(downloaded, total, percent)
+
+    def _home_status(self, text: str):
+        home = self.pages.get("home")
+        if home is not None:
+            home.set_status(text)
+
     def _install_error(self, e: str):
-        home = self.pages["home"]
-        home.progress.setVisible(False)
-        home.show_progress("")
+        home = self.pages.get("home")
+        if home is not None:
+            home.hide_progress()
         if isinstance(e, instmod.JavaMissing):
             major = e.major or 21
             if dialogs.confirm(self, str(e), self.cfg.t("java_title"),
@@ -660,6 +671,7 @@ class MainWindow(QMainWindow):
         home.show_progress(self.cfg.t("mods_searching"))
         moddable = ("fabric", "forge", "neoforge", "quilt")
         inst_loaders = [inst.loader] if inst.loader in moddable else []
+        downloading_text = self.cfg.t("downloading")
 
         def work(ctx):
             versions = modrinth.versions(project_id)
@@ -673,13 +685,16 @@ class MainWindow(QMainWindow):
             if target is None:
                 raise RuntimeError("Версия мода не найдена")
             loaders = inst_loaders or list(target.loaders)
+            ctx.status(downloading_text)
             return modrinth.install_mod(inst.path, target, ctx.progress, True,
-                                        loaders, inst.base_mc)
+                                        loaders, inst.base_mc,
+                                        cancelled=ctx.is_cancelled)
 
         self.worker = background(
             work,
             on_result=lambda files: self._mod_done(files),
-            on_error=self._install_error, parent=self)
+            on_error=self._install_error, parent=self,
+            on_progress=self._home_progress, on_status=self._home_status)
 
     def _mod_done(self, files):
         home = self.pages["home"]
@@ -860,21 +875,17 @@ class MainWindow(QMainWindow):
             archive = updater.download_release(release, ctx.progress, ctx.status)
             return updater.apply_update(archive, release, status=ctx.status)
 
-        self.worker = background(work, on_result=self._version_change_done,
-                                 on_error=self._version_change_error, parent=self)
-        self.worker.progress.connect(self._version_change_progress)
-        self.worker.status.connect(self._version_change_status)
+        self.worker = background(
+            work, on_result=self._version_change_done,
+            on_error=self._version_change_error, parent=self,
+            on_progress=self._version_change_progress,
+            on_status=self._version_change_status)
 
     def _version_change_progress(self, downloaded: int, total: int, percent: int):
-        home = self.pages.get("home")
-        if home is not None:
-            home.set_progress(downloaded, total, percent)
+        self._home_progress(downloaded, total, percent)
 
     def _version_change_status(self, text: str):
-        home = self.pages.get("home")
-        if home is not None:
-            home._status_text = text or ""
-            home.show_progress(home._status_text)
+        self._home_status(text)
 
     def _version_change_done(self, result):
         from .. import updater
