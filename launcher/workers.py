@@ -36,6 +36,9 @@ class Ctx:
     def log(self, text: str) -> None:
         self._w.log_line.emit(str(text))
 
+    def detail(self, text: str) -> None:
+        self._w.detail.emit(str(text))
+
     @property
     def is_cancelled(self) -> bool:
         return self._w.isInterruptionRequested()
@@ -49,6 +52,7 @@ class Worker(QThread):
     status = Signal(str)
     progress = Signal(int, int, int)
     log_line = Signal(str)
+    detail = Signal(str)
     result = Signal(object)
     error = Signal(str)
     done = Signal()
@@ -97,7 +101,8 @@ def background(fn: Callable[..., Any], on_result: Optional[Callable[[Any], None]
                on_finish: Optional[Callable[[], None]] = None,
                parent=None,
                on_progress: Optional[Callable[[int, int, int], None]] = None,
-               on_status: Optional[Callable[[str], None]] = None) -> Worker:
+               on_status: Optional[Callable[[str], None]] = None,
+               on_detail: Optional[Callable[[str], None]] = None) -> Worker:
     import inspect
 
     try:
@@ -114,6 +119,8 @@ def background(fn: Callable[..., Any], on_result: Optional[Callable[[Any], None]
         w.progress.connect(on_progress)
     if on_status:
         w.status.connect(on_status)
+    if on_detail:
+        w.detail.connect(on_detail)
     w.done.connect(w.deleteLater)
     w.finished.connect(lambda: _ACTIVE.remove(w) if w in _ACTIVE else None)
     if on_finish:

@@ -7,13 +7,14 @@ from PySide6.QtWidgets import (QButtonGroup, QDialog, QFileDialog, QFrame, QGrid
                                QHBoxLayout, QLabel, QMenu, QSizePolicy, QVBoxLayout,
                                QWidget)
 
-from ... import fimple, instances as instmod
+from ... import fimple, instances as instmod, mrpack
 from ... import paths, utils
 from ...config import get_config
-from .. import icons, theme
+from .. import dialogs, icons, theme
 from ..dialogs import InstallDialog
 from ..fimple_dialogs import (ExportDialog, ImportPreviewDialog,
                               ImportProgressDialog)
+from ..mrpack_dialogs import MrpackPreviewDialog, MrpackProgressDialog
 from ..widgets import (Badge, Card, Chip, ElidedLabel, FlatCard, GhostButton, IconButton,
                        InstanceIcon, PrimaryButton, ScrollArea, SearchBox, label, spacer)
 
@@ -384,11 +385,25 @@ class InstancesPage(QWidget):
         start_dir = (QStandardPaths.writableLocation(QStandardPaths.DownloadLocation)
                      or QStandardPaths.writableLocation(QStandardPaths.HomeLocation)
                      or "")
+        filters = (
+            f"{cfg.t('mrp_filter_all')} (*.fimple *.mrpack);;"
+            f"{cfg.t('fimple_import_file_dialog')} (*.fimple);;"
+            f"{cfg.t('mrp_file_dialog')} (*.mrpack);;* (*)"
+        )
         path, _ = QFileDialog.getOpenFileName(
-            self, cfg.t("fimple_import_pick_title"), start_dir,
-            f"{cfg.t('fimple_import_file_dialog')} (*.fimple);;*")
+            self, cfg.t("fimple_import_pick_title"), start_dir, filters)
         if not path:
             return
+        kind = mrpack.detect_pack_format(path)
+        if kind == "fimple":
+            self._import_fimple_pack(path, cfg)
+        elif kind == "mrpack":
+            self._import_mrpack_pack(path, cfg)
+        else:
+            dialogs.error(self, cfg.t("mrp_err_unknown_format"),
+                          cfg.t("fimple_import_title"))
+
+    def _import_fimple_pack(self, path: str, cfg):
         preview = ImportPreviewDialog(path, self)
         if preview.exec() != QDialog.Accepted or not preview.instance_id:
             return
@@ -419,6 +434,39 @@ class InstancesPage(QWidget):
                 toast(self, cfg.t("fimple_import_done",
                                   result.package_name or result.instance.id),
                       "success")
+            return
+        self.w.refresh_all()
+        if dlg.error_message:
+            return
+        if dlg.cancelled:
+            toast(self, cfg.t("fimple_import_cancelled"), "info")
+
+    def _import_mrpack_pack(self, path: str, cfg):
+        preview = MrpackPreviewDialog(path, self)
+        if preview.exec() != QDialog.Accepted or not preview.instance_id:
+            return
+        info = preview.info
+        subtitle = ""
+        if info is not None:
+            loader_name = instmod.LOADER_LABELS.get(info.loader, info.loader)
+            loader_text = loader_name
+            if info.loader_version:
+                loader_text += f" {info.loader_version}"
+            subtitle = cfg.t("fimple_import_subtitle", info.minecraft_version,
+                             loader_text)
+        dlg = MrpackProgressDialog(
+            self, package_path=path, instance_id=preview.instance_id,
+            include_optional=list(preview.selected_optional),
+            subtitle=subtitle)
+        dlg.exec()
+        from ..widgets import toast
+
+        result = dlg.result_data
+        if result is not None:
+            self.w.select_instance(result.instance.id)
+            toast(self, cfg.t("mrp_import_done",
+                              result.modpack_name or result.instance.id),
+                  "success")
             return
         self.w.refresh_all()
         if dlg.error_message:

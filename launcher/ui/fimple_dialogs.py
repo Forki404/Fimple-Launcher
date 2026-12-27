@@ -91,7 +91,8 @@ class _AsyncDialog(QDialog):
         self._result = None
         self._error_text = ""
 
-    def _run_async(self, fn, *, on_progress=None, on_status=None) -> None:
+    def _run_async(self, fn, *, on_progress=None, on_status=None,
+                   on_detail=None) -> None:
         self._busy = True
         self._cancel_requested = False
         self._close_after_cancel = False
@@ -106,6 +107,7 @@ class _AsyncDialog(QDialog):
             parent=None,
             on_progress=on_progress,
             on_status=on_status,
+            on_detail=on_detail,
         )
 
     def _capture_result(self, value) -> None:
