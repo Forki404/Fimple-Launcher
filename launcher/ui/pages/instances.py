@@ -2,15 +2,18 @@ from __future__ import annotations
 
 from typing import List, Optional
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (QButtonGroup, QFrame, QGridLayout, QHBoxLayout, QLabel,
-                               QMenu, QSizePolicy, QVBoxLayout, QWidget)
+from PySide6.QtCore import QStandardPaths, Qt, Signal
+from PySide6.QtWidgets import (QButtonGroup, QDialog, QFileDialog, QFrame, QGridLayout,
+                               QHBoxLayout, QLabel, QMenu, QSizePolicy, QVBoxLayout,
+                               QWidget)
 
-from ... import instances as instmod
+from ... import fimple, instances as instmod
 from ... import paths, utils
 from ...config import get_config
 from .. import icons, theme
 from ..dialogs import InstallDialog
+from ..fimple_dialogs import (ExportDialog, ImportPreviewDialog,
+                              ImportProgressDialog)
 from ..widgets import (Badge, Card, Chip, ElidedLabel, FlatCard, GhostButton, IconButton,
                        InstanceIcon, PrimaryButton, ScrollArea, SearchBox, label, spacer)
 
@@ -57,6 +60,11 @@ class InstancesPage(QWidget):
         self.search.setFixedWidth(240)
         self.search.textChanged.connect(self._on_search)
         head.addWidget(self.search)
+
+        self.btn_import = GhostButton(self.cfg.t("fimple_import_action"),
+                                      icon_name="download")
+        self.btn_import.clicked.connect(self._import_pack)
+        head.addWidget(self.btn_import)
 
         self.btn_new = PrimaryButton(self.cfg.t("create_instance"))
         self.btn_new.set_accent_icon("plus", 16)
@@ -117,9 +125,13 @@ class InstancesPage(QWidget):
         create = PrimaryButton(self.cfg.t("create_instance"))
         create.set_accent_icon("plus", 16)
         create.clicked.connect(lambda: self.w.pick_install_loader())
+        import_btn = GhostButton(self.cfg.t("fimple_import_action"),
+                                 icon_name="download")
+        import_btn.clicked.connect(self._import_pack)
         row = QHBoxLayout()
         row.addStretch(1)
         row.addWidget(create)
+        row.addWidget(import_btn)
         row.addStretch(1)
         el.addLayout(row)
         self.empty.setVisible(False)
@@ -307,6 +319,14 @@ class InstancesPage(QWidget):
         m.addAction(icons.make_icon("copy", theme.TEXT_DIM, 16),
                     f"{cfg.t('mods_dir')} / saves", lambda: utils.open_path(inst.path / "mods"))
         m.addSeparator()
+        m.addAction(icons.make_icon("upload", theme.accent(cfg.get("accent")), 16),
+                    cfg.t("fimple_export_action"), lambda: self._export(inst))
+        failures = fimple.load_import_failures(inst.path)
+        if failures:
+            m.addAction(icons.make_icon("refresh", theme.WARNING, 16),
+                        cfg.t("fimple_retry_action", len(failures)),
+                        lambda: self._retry_failed(inst))
+        m.addSeparator()
         m.addAction(icons.make_icon("edit", theme.TEXT_DIM, 16), cfg.t("rename"),
                     lambda: self._rename(inst))
         m.addAction(icons.make_icon("trash", theme.DANGER, 16), cfg.t("delete_instance"),
@@ -343,3 +363,90 @@ class InstancesPage(QWidget):
         from ..widgets import toast
 
         toast(self, cfg.t("instance_deleted"), "success")
+
+    def _export(self, inst: instmod.Instance):
+        cfg = get_config()
+        dlg = ExportDialog(inst, self)
+        if dlg.exec() != QDialog.Accepted or dlg.exported_path is None:
+            return
+        dest = dlg.exported_path
+        try:
+            size = dest.stat().st_size
+        except OSError:
+            size = 0
+        from ..widgets import toast
+
+        toast(self, cfg.t("fimple_export_done", dest.name,
+                          utils.human_size(size)), "success")
+
+    def _import_pack(self):
+        cfg = get_config()
+        start_dir = (QStandardPaths.writableLocation(QStandardPaths.DownloadLocation)
+                     or QStandardPaths.writableLocation(QStandardPaths.HomeLocation)
+                     or "")
+        path, _ = QFileDialog.getOpenFileName(
+            self, cfg.t("fimple_import_pick_title"), start_dir,
+            f"{cfg.t('fimple_import_file_dialog')} (*.fimple);;*")
+        if not path:
+            return
+        preview = ImportPreviewDialog(path, self)
+        if preview.exec() != QDialog.Accepted or not preview.instance_id:
+            return
+        info = preview.info
+        subtitle = ""
+        if info is not None:
+            loader_name = instmod.LOADER_LABELS.get(info.loader, info.loader)
+            loader_text = loader_name
+            if info.loader_version:
+                loader_text += f" {info.loader_version}"
+            subtitle = cfg.t("fimple_import_subtitle", info.minecraft_version,
+                             loader_text)
+        dlg = ImportProgressDialog(self, package_path=path,
+                                   instance_id=preview.instance_id,
+                                   subtitle=subtitle)
+        dlg.exec()
+        from ..widgets import toast
+
+        result = dlg.result_data
+        if result is not None:
+            failures = (dlg.retry_result.failures
+                        if dlg.retry_result is not None else result.failures)
+            self.w.select_instance(result.instance.id)
+            if failures:
+                toast(self, cfg.t("fimple_import_partial_toast", len(failures)),
+                      "warning", 5200)
+            else:
+                toast(self, cfg.t("fimple_import_done",
+                                  result.package_name or result.instance.id),
+                      "success")
+            return
+        self.w.refresh_all()
+        if dlg.error_message:
+            return
+        if dlg.cancelled:
+            toast(self, cfg.t("fimple_import_cancelled"), "info")
+
+    def _retry_failed(self, inst: instmod.Instance):
+        cfg = get_config()
+        failures = fimple.load_import_failures(inst.path)
+        if not failures:
+            self.w.refresh_all()
+            return
+        dlg = ImportProgressDialog(self, mode="retry", instance=inst)
+        dlg.exec()
+        from ..widgets import toast
+
+        self.w.refresh_all()
+        if dlg.error_message:
+            return
+        if dlg.cancelled:
+            toast(self, cfg.t("fimple_retry_cancelled"), "info")
+            return
+        result = dlg.retry_result
+        if result is None:
+            return
+        if result.failures:
+            toast(self, cfg.t("fimple_retry_partial", len(result.failures)),
+                  "warning", 5200)
+        else:
+            toast(self, cfg.t("fimple_retry_success"), "success")

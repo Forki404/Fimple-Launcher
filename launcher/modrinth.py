@@ -196,26 +196,108 @@ def project(project_id: str) -> Project:
     )
 
 
+def _mod_version_from_dict(v: dict, project_id: str = "") -> ModVersion:
+    return ModVersion(
+        id=str(v.get("id", "") or ""),
+        project_id=str(v.get("project_id", project_id) or project_id),
+        name=str(v.get("name", "") or ""),
+        version_number=str(v.get("version_number", "") or ""),
+        game_versions=list(v.get("game_versions") or []),
+        loaders=list(v.get("loaders") or []),
+        version_type=str(v.get("version_type", "release") or "release"),
+        downloads=int(v.get("downloads") or 0),
+        files=[f for f in (v.get("files") or []) if isinstance(f, dict)],
+        dependencies=[d for d in (v.get("dependencies") or []) if isinstance(d, dict)],
+        date_published=str(v.get("date_published", "") or ""),
+    )
+
+
 def versions(project_id: str) -> List[ModVersion]:
     s = _session()
     r = s.get(f"{API}/project/{project_id}/version", timeout=15)
     r.raise_for_status()
-    out = []
-    for v in r.json():
-        out.append(ModVersion(
-            id=v.get("id", ""),
-            project_id=v.get("project_id", project_id),
-            name=v.get("name", ""),
-            version_number=v.get("version_number", ""),
-            game_versions=v.get("game_versions", []),
-            loaders=v.get("loaders", []),
-            version_type=v.get("version_type", "release"),
-            downloads=int(v.get("downloads") or 0),
-            files=v.get("files", []),
-            dependencies=v.get("dependencies", []),
-            date_published=v.get("date_published", "") or "",
-        ))
+    data = r.json()
+    if not isinstance(data, list):
+        return []
+    return [_mod_version_from_dict(v, project_id) for v in data if isinstance(v, dict)]
+
+
+def _valid_api_id(value: str) -> str:
+    value = str(value or "").strip()
+    if not value or len(value) > 120:
+        raise ValueError("Некорректный идентификатор Modrinth")
+    if any(ch.isspace() or ch in "/\\?#&%" for ch in value):
+        raise ValueError("Некорректный идентификатор Modrinth")
+    return value
+
+
+def fetch_version(version_id: str) -> ModVersion:
+    vid = _valid_api_id(version_id)
+    s = _session()
+    r = s.get(f"{API}/version/{vid}", timeout=20)
+    r.raise_for_status()
+    data = r.json()
+    if not isinstance(data, dict):
+        raise RuntimeError("Modrinth вернул некорректный ответ")
+    version = _mod_version_from_dict(data)
+    if not version.id:
+        version.id = vid
+    return version
+
+
+def fetch_versions_by_ids(version_ids: Sequence[str]) -> Dict[str, ModVersion]:
+    ids = sorted({str(v).strip() for v in version_ids if str(v or "").strip()})
+    if not ids:
+        return {}
+    from concurrent.futures import ThreadPoolExecutor
+
+    def load(vid: str):
+        try:
+            return vid, fetch_version(vid)
+        except Exception as e:
+            utils.log(f"Modrinth version {vid}: {e}", "WARN")
+            return vid, None
+
+    out: Dict[str, ModVersion] = {}
+    workers = min(8, len(ids))
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        for vid, version in pool.map(load, ids):
+            if version is not None:
+                out[vid] = version
     return out
+
+
+def lookup_versions_by_hashes(hashes: Sequence[str], algorithm: str = "sha1") -> Dict[str, dict]:
+    algo = str(algorithm or "sha1").strip().lower()
+    if algo not in ("sha1", "sha256", "sha512"):
+        raise ValueError(f"Неподдерживаемый алгоритм хеша: {algorithm}")
+    unique: List[str] = []
+    seen = set()
+    for h in hashes:
+        value = str(h or "").strip().lower()
+        if value and value not in seen:
+            seen.add(value)
+            unique.append(value)
+    if not unique:
+        return {}
+    s = _session()
+    out: Dict[str, dict] = {}
+    for i in range(0, len(unique), 100):
+        chunk = unique[i:i + 100]
+        r = s.post(f"{API}/version_files",
+                   json={"hashes": chunk, "algorithm": algo}, timeout=25)
+        r.raise_for_status()
+        data = r.json()
+        if not isinstance(data, dict):
+            continue
+        for key, value in data.items():
+            if isinstance(value, dict):
+                out[str(key).lower()] = value
+    return out
+
+
+def projects_by_ids(project_ids: Sequence[str]) -> Dict[str, dict]:
+    return _fetch_projects(project_ids)
 
 
 def is_compatible(version: ModVersion, loaders: Sequence[str],
@@ -511,17 +593,7 @@ def _sha1(path: Path) -> str:
 
 
 def _lookup_versions_by_hash(hashes: Sequence[str]) -> Dict[str, dict]:
-    if not hashes:
-        return {}
-    s = _session()
-    r = s.post(f"{API}/version_files",
-               json={"hashes": list(hashes), "algorithm": "sha1"},
-               timeout=20)
-    r.raise_for_status()
-    data = r.json()
-    if not isinstance(data, dict):
-        return {}
-    return {str(k).lower(): v for k, v in data.items() if isinstance(v, dict)}
+    return lookup_versions_by_hashes(hashes, "sha1")
 
 
 def _fetch_projects(project_ids: Sequence[str]) -> Dict[str, dict]:
