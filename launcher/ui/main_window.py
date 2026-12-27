@@ -18,7 +18,8 @@ from ..config import get_config
 from ..plugins import PluginManager
 from ..workers import background, is_alive
 from . import dialogs, icons, shortcuts, theme
-from .pages import (HomePage, InstancesPage, JavaPage, LogsPage, ModsPage, SettingsPage)
+from .pages import (ContentPage, HomePage, InstancesPage, JavaPage, LogsPage,
+                    SettingsPage)
 from .widgets import (Avatar, Badge, Card, ElidedLabel, FlatCard, GhostButton,
                       IconButton, InstanceIcon, PrimaryButton, divider, label,
                       round_pixmap, spacer, toast)
@@ -26,7 +27,7 @@ from .widgets import (Avatar, Badge, Card, ElidedLabel, FlatCard, GhostButton,
 NAV = [
     ("home", "home", "nav_home"),
     ("instances", "cube", "nav_instances"),
-    ("mods", "package", "nav_mods"),
+    ("mods", "library", "nav_mods"),
     ("java", "coffee", "nav_java"),
     ("logs", "terminal", "nav_logs"),
     ("settings", "gear", "nav_settings"),
@@ -226,7 +227,7 @@ class MainWindow(QMainWindow):
 
         self.pages["home"] = HomePage(self)
         self.pages["instances"] = InstancesPage(self)
-        self.pages["mods"] = ModsPage(self)
+        self.pages["mods"] = ContentPage(self)
         self.pages["java"] = JavaPage(self)
         self.pages["logs"] = LogsPage(self)
         self.pages["settings"] = SettingsPage(self)
@@ -375,7 +376,7 @@ class MainWindow(QMainWindow):
             return InstancesPage(self)
         if key == "mods":
             inst = self.selected_instance()
-            return ModsPage(self, inst)
+            return ContentPage(self, inst)
         if key == "java":
             return JavaPage(self)
         if key == "logs":
@@ -397,6 +398,8 @@ class MainWindow(QMainWindow):
             page.refresh()
         if key == "mods":
             page.set_instance(self.selected_instance())
+        if hasattr(page, "on_shown"):
+            page.on_shown()
         if hasattr(self, "plugins"):
             self.plugins.emit_event("page_changed", {"page": key})
 
@@ -646,7 +649,7 @@ class MainWindow(QMainWindow):
     def open_instance_mods(self, inst: instmod.Instance):
         self.selected_id = inst.id
         page = self.pages.get("mods")
-        if page is not None and isinstance(page, ModsPage):
+        if page is not None and isinstance(page, ContentPage):
             page.set_instance(inst)
         self.switch_page("mods", force=True)
 

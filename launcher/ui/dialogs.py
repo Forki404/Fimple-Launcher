@@ -607,16 +607,24 @@ class ModVersionsDialog(QDialog):
     installed = Signal(str, str)
 
     def __init__(self, project: modrinth.Project, loaders: Sequence[str] = (),
-                 game_version: str = "", parent=None):
+                 game_version: str = "", parent=None,
+                 content_type: str = "mod"):
         super().__init__(parent)
         self.project = project
         self.loaders = [l for l in loaders if l]
         self.game_version = game_version or ""
+        self.content_type = modrinth.content_type_key(content_type)
         self._versions: List[modrinth.ModVersion] = []
         self._compatible: List[modrinth.ModVersion] = []
         self._current: Optional[modrinth.ModVersion] = None
         t = get_config().t
         accent = get_config().get("accent", "blue")
+        glyph = {"mod": "package", "shader": "sun",
+                 "resourcepack": "layers"}.get(self.content_type, "package")
+        self._glyph = glyph
+        version_key = {"mod": "mod_version", "shader": "shader_version",
+                       "resourcepack": "resourcepack_version"}.get(
+                           self.content_type, "mod_version")
         self.setWindowTitle(project.title)
         self.setModal(True)
         self.setFixedWidth(660)
@@ -633,8 +641,9 @@ class ModVersionsDialog(QDialog):
             head.addWidget(network_image(project.icon, 52))
         else:
             box_icon = QLabel()
-            box_icon.setPixmap(icons.make_pixmap("package", theme.accent(accent), 46))
+            box_icon.setPixmap(icons.make_pixmap(glyph, theme.accent(accent), 46))
             box_icon.setFixedSize(52, 52)
+            box_icon.setAlignment(Qt.AlignCenter)
             head.addWidget(box_icon)
         info_box = QVBoxLayout()
         info_box.setSpacing(3)
@@ -667,19 +676,20 @@ class ModVersionsDialog(QDialog):
         target_row.addWidget(Badge(
             self.game_version or "—",
             theme.accent(accent) if self.game_version else theme.TEXT_MUTED))
-        target_row.addSpacing(10)
-        target_row.addWidget(label(t("loader"), obj="Dim"))
-        if self.loaders:
-            for loader in self.loaders:
-                target_row.addWidget(Badge(self._loader_label(loader), theme.INFO))
-        else:
-            target_row.addWidget(Badge("—", theme.TEXT_MUTED))
+        if self.content_type == "mod":
+            target_row.addSpacing(10)
+            target_row.addWidget(label(t("loader"), obj="Dim"))
+            if self.loaders:
+                for loader in self.loaders:
+                    target_row.addWidget(Badge(self._loader_label(loader), theme.INFO))
+            else:
+                target_row.addWidget(Badge("—", theme.TEXT_MUTED))
         target_row.addStretch(1)
         lay.addWidget(target_card)
 
         pick = QHBoxLayout()
         pick.setSpacing(10)
-        pick.addWidget(label(t("mod_version"), size=13, bold=True))
+        pick.addWidget(label(t(version_key), size=13, bold=True))
         self.version_combo = ComboBox()
         self.version_combo.setMinimumHeight(36)
         self.version_combo.setMaxVisibleItems(16)

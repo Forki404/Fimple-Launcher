@@ -394,6 +394,17 @@ def i_shield(p: QPainter, s: float) -> None:
     p.drawPath(path)
 
 
+def i_library(p: QPainter, s: float) -> None:
+    c = p.pen().color().name()
+    _pen(p, c, s * 0.075)
+    p.drawLine(QPointF(s * .12, s * .84), QPointF(s * .88, s * .84))
+    p.drawRoundedRect(QRectF(s * .17, s * .28, s * .17, s * .48), s * .025, s * .025)
+    p.drawRoundedRect(QRectF(s * .38, s * .16, s * .20, s * .60), s * .025, s * .025)
+    p.drawRoundedRect(QRectF(s * .63, s * .26, s * .18, s * .50), s * .025, s * .025)
+    p.drawLine(QPointF(s * .255, s * .4), QPointF(s * .255, s * .54))
+    p.drawLine(QPointF(s * .72, s * .38), QPointF(s * .72, s * .52))
+
+
 def i_book(p: QPainter, s: float) -> None:
     c = p.pen().color().name()
     _pen(p, c, s * 0.07)
@@ -465,6 +476,7 @@ ICONS: Dict[str, Painter] = {
     "home": i_home,
     "cube": i_cube,
     "package": i_package,
+    "library": i_library,
     "puzzle": i_puzzle,
     "coffee": i_coffee,
     "gear": i_gear,

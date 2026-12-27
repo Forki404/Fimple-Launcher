@@ -106,7 +106,7 @@ class HomePage(QWidget):
 
         row = QHBoxLayout()
         row.setSpacing(8)
-        self.btn_mods = GhostButton(self.cfg.t("nav_mods"), icon_name="package")
+        self.btn_mods = GhostButton(self.cfg.t("nav_mods"), icon_name="library")
         self.btn_mods.clicked.connect(lambda: self.request_page.emit("mods"))
         self.btn_folder = GhostButton(self.cfg.t("open_folder"), icon_name="folder")
         self.btn_folder.clicked.connect(self._open_folder)

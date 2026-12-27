@@ -263,7 +263,7 @@ class InstancesPage(QWidget):
         b_play.setMinimumHeight(34)
         b_play.clicked.connect(lambda: self.w.launch_instance(inst))
         buttons.addWidget(b_play, 1)
-        b_mods = GhostButton("", icon_name="package")
+        b_mods = GhostButton("", icon_name="library")
         b_mods.setFixedWidth(40)
         b_mods.setToolTip(cfg.t("nav_mods"))
         b_mods.clicked.connect(lambda: self.w.open_instance_mods(inst))
@@ -299,7 +299,7 @@ class InstancesPage(QWidget):
         m = QMenu(parent)
         m.addAction(icons.make_icon("play", theme.SUCCESS, 16), cfg.t("launch"),
                     lambda: self.w.launch_instance(inst))
-        m.addAction(icons.make_icon("package",
+        m.addAction(icons.make_icon("library",
                                     theme.accent(cfg.get("accent")), 16), cfg.t("nav_mods"),
                     lambda: self.w.open_instance_mods(inst))
         m.addAction(icons.make_icon("folder", theme.TEXT_DIM, 16), cfg.t("open_folder"),

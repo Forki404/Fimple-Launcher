@@ -95,7 +95,9 @@ def is_alive(worker) -> bool:
 def background(fn: Callable[..., Any], on_result: Optional[Callable[[Any], None]] = None,
                on_error: Optional[Callable[[str], None]] = None,
                on_finish: Optional[Callable[[], None]] = None,
-               parent=None) -> Worker:
+               parent=None,
+               on_progress: Optional[Callable[[int, int, int], None]] = None,
+               on_status: Optional[Callable[[str], None]] = None) -> Worker:
     import inspect
 
     try:
@@ -108,6 +110,10 @@ def background(fn: Callable[..., Any], on_result: Optional[Callable[[Any], None]
         w.result.connect(on_result)
     if on_error:
         w.error.connect(on_error)
+    if on_progress:
+        w.progress.connect(on_progress)
+    if on_status:
+        w.status.connect(on_status)
     w.done.connect(w.deleteLater)
     w.finished.connect(lambda: _ACTIVE.remove(w) if w in _ACTIVE else None)
     if on_finish:
