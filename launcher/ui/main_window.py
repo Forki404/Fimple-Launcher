@@ -90,6 +90,20 @@ class NavButton(QFrame):
 NAV_GLYPHS = {k: g for k, g, _ in NAV}
 
 
+def _cancel_requested(window) -> bool:
+    worker = getattr(window, "worker", None)
+    if getattr(worker, "_cancel_locked", False):
+        return False
+    if getattr(window, "_home_cancel_requested", False):
+        return True
+    if worker is None:
+        return False
+    try:
+        return bool(worker.isInterruptionRequested())
+    except (RuntimeError, AttributeError):
+        return False
+
+
 class VersionLabel(QLabel):
     clicked = Signal()
 
@@ -118,6 +132,8 @@ class MainWindow(QMainWindow):
         self.selected_id: Optional[str] = None
         self.running_instance: Optional[instmod.Instance] = None
         self.worker = None
+        self._home_cancel_requested = False
+        self._home_cancel_locked = False
         self.update_info = None
         self._pending_instance = None
         self._java_scan = None
@@ -528,14 +544,34 @@ class MainWindow(QMainWindow):
         self.cfg.set("last_version", mc)
         self.cfg.set("last_loader_version", loader_version)
         self.cfg.save()
+        self._home_cancel_requested = False
+        self._home_cancel_locked = False
 
         def work(ctx):
-            return installer(mc, loader_version, ctx.progress, ctx.status, ctx.log)
+            def on_progress(downloaded: int, total: int, percent: int) -> None:
+                ctx.check_cancelled()
+                ctx.progress(downloaded, total, percent)
 
-        self.worker = background(
+            def on_status(text: str) -> None:
+                ctx.check_cancelled()
+                ctx.status(text)
+
+            result = installer(mc, loader_version, on_progress, on_status, ctx.log)
+            ctx.check_cancelled()
+            return result
+
+        worker = None
+
+        def on_finish():
+            if worker is not None:
+                self._on_home_worker_finished(worker)
+
+        worker = background(
             work, on_result=lambda version_id: self._install_done(loader, mc, version_id),
             on_error=self._install_error, parent=self,
-            on_progress=self._home_progress, on_status=self._home_status)
+            on_progress=self._home_progress, on_status=self._home_status,
+            on_finish=on_finish)
+        self.worker = worker
 
     def _install_done(self, loader: str, mc: str, version_id: str):
         cfg = get_config()
@@ -568,8 +604,25 @@ class MainWindow(QMainWindow):
         if home is not None:
             home.set_status(text)
 
+    def _on_home_worker_finished(self, worker):
+        if getattr(self, "worker", None) is not worker:
+            return
+        cancelled = _cancel_requested(self)
+        self.worker = None
+        self._home_cancel_requested = False
+        self._home_cancel_locked = False
+        if not cancelled:
+            return
+        home = self.pages.get("home") if hasattr(self, "pages") else None
+        if home is not None and hasattr(home, "hide_progress"):
+            home.hide_progress()
+
     def _install_error(self, e: str):
         home = self.pages.get("home")
+        if _cancel_requested(self):
+            if home is not None:
+                home.hide_progress()
+            return
         if home is not None:
             home.hide_progress()
         if isinstance(e, instmod.JavaMissing):
@@ -585,8 +638,18 @@ class MainWindow(QMainWindow):
         self.refresh_all()
 
     def cancel_current(self):
-        if self.worker:
-            self.worker.requestInterruption()
+        worker = getattr(self, "worker", None)
+        if worker is None or getattr(self, "_home_cancel_locked", False):
+            return
+        try:
+            worker.requestInterruption()
+        except RuntimeError:
+            return
+        self._home_cancel_requested = True
+        home = self.pages.get("home") if hasattr(self, "pages") else None
+        progress = getattr(home, "progress", None) if home is not None else None
+        if progress is not None and hasattr(progress, "set_cancelling"):
+            progress.set_cancelling(self.cfg.t("fimple_cancelling"))
 
     def launch_selected(self):
         inst = self.selected_instance()
@@ -669,12 +732,16 @@ class MainWindow(QMainWindow):
         from .. import modrinth
         home = self.pages["home"]
         home.show_progress(self.cfg.t("mods_searching"))
+        self._home_cancel_requested = False
+        self._home_cancel_locked = False
         moddable = ("fabric", "forge", "neoforge", "quilt")
         inst_loaders = [inst.loader] if inst.loader in moddable else []
         downloading_text = self.cfg.t("downloading")
 
         def work(ctx):
+            ctx.check_cancelled()
             versions = modrinth.versions(project_id)
+            ctx.check_cancelled()
             target = None
             for v in versions:
                 if v.id == version_id:
@@ -690,11 +757,19 @@ class MainWindow(QMainWindow):
                                         loaders, inst.base_mc,
                                         cancelled=ctx.is_cancelled)
 
-        self.worker = background(
+        worker = None
+
+        def on_finish():
+            if worker is not None:
+                self._on_home_worker_finished(worker)
+
+        worker = background(
             work,
             on_result=lambda files: self._mod_done(files),
             on_error=self._install_error, parent=self,
-            on_progress=self._home_progress, on_status=self._home_status)
+            on_progress=self._home_progress, on_status=self._home_status,
+            on_finish=on_finish)
+        self.worker = worker
 
     def _mod_done(self, files):
         home = self.pages["home"]
@@ -870,21 +945,42 @@ class MainWindow(QMainWindow):
             self.switch_page("home", force=True)
         home.show_progress(cfg.t("version_installing", f"v{release.version}"))
         self._version_target = release
+        self._home_cancel_requested = False
+        self._home_cancel_locked = False
 
         def work(ctx):
-            archive = updater.download_release(release, ctx.progress, ctx.status)
+            archive = updater.download_release(
+                release, ctx.progress, ctx.status,
+                cancelled=ctx.is_cancelled)
+            ctx.check_cancelled()
+            ctx.lock_cancel()
             return updater.apply_update(archive, release, status=ctx.status)
 
-        self.worker = background(
+        worker = None
+
+        def on_finish():
+            if worker is not None:
+                self._on_home_worker_finished(worker)
+
+        worker = background(
             work, on_result=self._version_change_done,
             on_error=self._version_change_error, parent=self,
             on_progress=self._version_change_progress,
-            on_status=self._version_change_status)
+            on_status=self._version_change_status,
+            on_finish=on_finish)
+        self.worker = worker
 
     def _version_change_progress(self, downloaded: int, total: int, percent: int):
         self._home_progress(downloaded, total, percent)
 
     def _version_change_status(self, text: str):
+        home = self.pages.get("home")
+        if (home is not None
+                and text == get_config().t("update_extracting")):
+            self._home_cancel_locked = True
+            progress_row = getattr(home, "progress", None)
+            if progress_row is not None:
+                progress_row.set_cancellable(False)
         self._home_status(text)
 
     def _version_change_done(self, result):
@@ -911,6 +1007,8 @@ class MainWindow(QMainWindow):
         home = self.pages.get("home")
         if home is not None:
             home.hide_progress()
+        if _cancel_requested(self):
+            return
         dialogs.error(self, str(e), cfg.t("version_failed"))
 
     def _restart_after_version_change(self, deferred: bool):

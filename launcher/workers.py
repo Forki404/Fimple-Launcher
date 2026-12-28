@@ -39,12 +39,16 @@ class Ctx:
     def detail(self, text: str) -> None:
         self._w.detail.emit(str(text))
 
+    def lock_cancel(self) -> None:
+        self._w._cancel_locked = True
+
     @property
     def is_cancelled(self) -> bool:
-        return self._w.isInterruptionRequested()
+        return ((not getattr(self._w, "_cancel_locked", False))
+                and self._w.isInterruptionRequested())
 
     def check_cancelled(self) -> None:
-        if self._w.isInterruptionRequested():
+        if self.is_cancelled:
             raise RuntimeError("Операция отменена")
 
 
@@ -61,13 +65,14 @@ class Worker(QThread):
                  parent=None) -> None:
         super().__init__(parent)
         self._fn = fn
+        self._cancel_locked = False
         self.ctx = Ctx(self)
         self.setObjectName(name)
 
     def run(self) -> None:
         try:
             res = self._fn(self.ctx)
-            if not self.isInterruptionRequested():
+            if not self.ctx.is_cancelled:
                 self.result.emit(res)
         except Exception as e:
             utils.log(f"{self.objectName()}: {e}", "ERROR")

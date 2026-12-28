@@ -25,6 +25,9 @@ class JavaPage(QWidget):
         self._scan = None
         self._scan_error = False
         self._scan_generation = 0
+        self._cancel_locked = False
+        self._download_text = ""
+        self._download_major = 0
         self._build()
 
     def _build(self):
@@ -295,18 +298,69 @@ class JavaPage(QWidget):
         lay.addLayout(btns)
         return card
 
+    def cancel_current(self):
+        worker = getattr(self, "worker", None)
+        if (worker is None or getattr(self, "_cancel_locked", False)
+                or getattr(worker, "_cancel_locked", False)
+                or not workers.is_alive(worker)):
+            return
+        try:
+            worker.requestInterruption()
+        except RuntimeError:
+            return
+        progress = getattr(self, "progress", None)
+        if progress is not None:
+            progress.set_cancelling(self.cfg.t("fimple_cancelling"))
+
     def _download(self, major: int):
+        if workers.is_alive(self.worker):
+            return
+        self._cancel_locked = False
+        self._download_major = major
+        self._download_text = self.cfg.t("java_progress", major)
+        self.progress.reset()
         self.progress.setVisible(True)
-        self.progress.set(self.cfg.t("java_progress", major), -1)
+        self.progress.set(self._download_text, -1)
 
         def work(ctx):
-            info = javamod.download_java(major, ctx.progress, ctx.status)
-            return info
+            return javamod.download_java(
+                major, ctx.progress, ctx.status,
+                cancelled=ctx.is_cancelled, lock_cancel=ctx.lock_cancel)
 
         self.worker = background(
             work,
             on_result=lambda info: self._download_done(info),
-            on_error=self._download_error, parent=self)
+            on_error=self._download_error,
+            on_finish=self._download_finished,
+            on_progress=self._download_progress,
+            on_status=self._download_status,
+            parent=self)
+
+    def _download_progress(self, _downloaded: int, _total: int, percent: int):
+        self.progress.set(self._download_text, percent)
+
+    def _download_status(self, text: str):
+        if text and text == self.cfg.t("java_extracting", self._download_major):
+            self._cancel_locked = True
+            self.progress.set_cancellable(False)
+        self.progress.set(text or self._download_text, -1)
+
+    def _worker_cancelled(self) -> bool:
+        if self._cancel_locked:
+            return False
+        worker = self.worker
+        if worker is None or getattr(worker, "_cancel_locked", False):
+            return False
+        try:
+            return bool(worker.isInterruptionRequested())
+        except RuntimeError:
+            return False
+
+    def _download_finished(self):
+        cancelled = self._worker_cancelled()
+        self.worker = None
+        if cancelled:
+            self.progress.setVisible(False)
 
     def _download_done(self, info: javamod.JavaInfo):
         self.progress.setVisible(False)
@@ -315,7 +369,10 @@ class JavaPage(QWidget):
         self.w.refresh_all()
 
     def _download_error(self, e: str):
+        cancelled = self._worker_cancelled()
         self.progress.setVisible(False)
+        if cancelled:
+            return
         dialogs.error(self, e, self.cfg.t("java_title"))
 
     def _delete(self, j: javamod.JavaInfo):

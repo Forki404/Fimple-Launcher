@@ -938,6 +938,8 @@ def network_image(url: str, size: int = 32, parent: Optional[QWidget] = None,
 class ProgressRow(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
+        self._cancelling = False
+        self._cancellable = True
         self.setObjectName("CardFlat")
         lay = QVBoxLayout(self)
         lay.setContentsMargins(14, 11, 14, 13)
@@ -948,8 +950,10 @@ class ProgressRow(QWidget):
         top.addWidget(self.status, 1)
         top.addWidget(self.pct)
         lay.addLayout(top)
-        self.cancel_btn = GhostButton("✕")
-        self.cancel_btn.setFixedSize(24, 24)
+        cancel_text = get_config().t("cancel")
+        self.cancel_btn = IconButton("close", theme.TEXT_DIM, 28,
+                                     tip=cancel_text)
+        self.cancel_btn.setAccessibleName(cancel_text)
         self.cancel_btn.clicked.connect(self._cancel)
         top.addWidget(self.cancel_btn)
         lay.addWidget(self.progressbar())
@@ -964,9 +968,21 @@ class ProgressRow(QWidget):
         self.bar.setFixedHeight(8)
         return self.bar
 
-    def set(self, text: str, percent: int = -1) -> None:
+    def reset(self) -> None:
+        self._cancelling = False
+        self._cancellable = True
         self.cancel_btn.setVisible(True)
         self.cancel_btn.setEnabled(True)
+
+    def set_cancellable(self, allowed: bool) -> None:
+        self._cancellable = bool(allowed)
+        self.cancel_btn.setEnabled(self._cancellable and not self._cancelling)
+
+    def set(self, text: str, percent: int = -1) -> None:
+        if self._cancelling:
+            return
+        self.cancel_btn.setVisible(True)
+        self.cancel_btn.setEnabled(self._cancellable)
         self.status.setText(text)
         if percent >= 0:
             value = max(0, min(100, int(percent)))
@@ -980,20 +996,44 @@ class ProgressRow(QWidget):
             self.pct.setText("")
 
     def set_status(self, text: str) -> None:
+        if self._cancelling:
+            return
         self.status.setText(text)
+
+    def set_cancelling(self, text: str = "") -> None:
+        self._cancelling = True
+        self.bar.setRange(0, 0)
+        self.pct.setText("")
+        self.status.setText(text or get_config().t("fimple_cancelling"))
+        self.cancel_btn.setEnabled(False)
 
     def set_done(self, text: str) -> None:
         from PySide6.QtWidgets import QProgressBar
 
+        self._cancelling = False
+        self._cancellable = False
         self.bar.setRange(0, 100)
         self.bar.setValue(100)
         self.status.setText(text)
         self.pct.setText("100%")
         self.cancel_btn.setVisible(False)
 
+    def _cancel_handler(self):
+        w = self.parentWidget()
+        while w is not None:
+            fn = getattr(w, "cancel_current", None)
+            if callable(fn):
+                return fn
+            w = w.parentWidget()
+        return None
+
     def _cancel(self) -> None:
-        parent = self.parent()
-        if parent and hasattr(parent, "cancel_current"):
-            parent.cancel_current()
-        self.set("Отмена…", -1)
-        self.cancel_btn.setEnabled(False)
+        if self._cancelling or not self._cancellable:
+            return
+        handler = self._cancel_handler()
+        if handler is None:
+            return
+        try:
+            handler()
+        except RuntimeError:
+            pass

@@ -257,9 +257,15 @@ def _verify_archive(path: Path) -> None:
 
 
 def download_release(release: Release, progress: Optional[ProgressCB] = None,
-                     status: Optional[StatusCB] = None) -> Path:
+                     status: Optional[StatusCB] = None,
+                     cancelled: Optional[Callable[[], bool]] = None) -> Path:
     import requests
 
+    def check_cancelled() -> None:
+        if cancelled and cancelled():
+            raise RuntimeError("Операция отменена")
+
+    check_cancelled()
     asset = release.pick_asset()
     if not asset:
         raise RuntimeError("В релизе нет файлов для скачивания")
@@ -289,6 +295,7 @@ def download_release(release: Release, progress: Optional[ProgressCB] = None,
                 total = int(r.headers.get("Content-Length") or 0)
             with open(target, "wb") as f:
                 for chunk in r.iter_content(1024 * 256):
+                    check_cancelled()
                     if not chunk:
                         continue
                     f.write(chunk)
@@ -296,6 +303,7 @@ def download_release(release: Release, progress: Optional[ProgressCB] = None,
                     if progress:
                         progress(downloaded, total,
                                  int(downloaded * 100 / total) if total else 0)
+        check_cancelled()
 
     sources = []
     if api_url and not api_url.endswith("/zipball"):
@@ -310,17 +318,21 @@ def download_release(release: Release, progress: Optional[ProgressCB] = None,
     for url, headers in sources:
         if not url:
             continue
+        check_cancelled()
         try:
             do_download(url, headers)
+            check_cancelled()
             _verify_archive(target)
             return target
         except Exception as e:
-            errors.append(f"{e}")
-            utils.log(f"Не удалось скачать обновление с {url}: {e}", "WARN")
             try:
                 target.unlink(missing_ok=True)
             except OSError:
                 pass
+            if cancelled and cancelled():
+                raise RuntimeError("Операция отменена") from e
+            errors.append(f"{e}")
+            utils.log(f"Не удалось скачать обновление с {url}: {e}", "WARN")
 
     raise RuntimeError("Не удалось скачать обновление: " + "; ".join(errors))
 

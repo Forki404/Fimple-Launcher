@@ -514,12 +514,20 @@ def fetch_asset(major: int) -> dict:
 
 
 def download_java(major: int, progress: Optional[ProgressCB] = None,
-                  status: Optional[StatusCB] = None) -> JavaInfo:
+                  status: Optional[StatusCB] = None,
+                  cancelled: Optional[Callable[[], bool]] = None,
+                  lock_cancel: Optional[Callable[[], None]] = None) -> JavaInfo:
     import requests
 
+    def check_cancelled() -> None:
+        if cancelled and cancelled():
+            raise RuntimeError("Операция отменена")
+
+    check_cancelled()
     if status:
         status(get_config().t("java_progress", major))
     asset = fetch_asset(major)
+    check_cancelled()
     pkg = (asset.get("binary") or {}).get("package") or {}
     url = pkg.get("link")
     name = pkg.get("name") or f"jdk-{major}.zip"
@@ -533,20 +541,32 @@ def download_java(major: int, progress: Optional[ProgressCB] = None,
     utils.log(f"Скачиваем {name} ({paths.human_size(total)})")
 
     downloaded = 0
-    with requests.get(url, stream=True, timeout=60,
-                      headers={"User-Agent": USER_AGENT}) as r:
-        r.raise_for_status()
-        if not total:
-            total = int(r.headers.get("Content-Length") or 0)
-        with open(archive, "wb") as f:
-            for chunk in r.iter_content(1024 * 256):
-                if not chunk:
-                    continue
-                f.write(chunk)
-                downloaded += len(chunk)
-                if progress:
-                    progress(downloaded, total, int(downloaded * 100 / total) if total else 0)
+    try:
+        with requests.get(url, stream=True, timeout=60,
+                          headers={"User-Agent": USER_AGENT}) as r:
+            r.raise_for_status()
+            if not total:
+                total = int(r.headers.get("Content-Length") or 0)
+            with open(archive, "wb") as f:
+                for chunk in r.iter_content(1024 * 256):
+                    check_cancelled()
+                    if not chunk:
+                        continue
+                    f.write(chunk)
+                    downloaded += len(chunk)
+                    if progress:
+                        progress(downloaded, total,
+                                 int(downloaded * 100 / total) if total else 0)
+        check_cancelled()
+    except Exception:
+        try:
+            archive.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
 
+    if lock_cancel is not None:
+        lock_cancel()
     if status:
         status(get_config().t("java_extracting", major))
     target = paths.java_dir() / f"jdk-{major}"

@@ -471,8 +471,14 @@ class HomePage(QWidget):
         self._status_text = text or ""
         self._stage_text = ""
         self._progress_detail = ""
+        self.progress.reset()
         self.progress.setVisible(True)
         self.progress.set(self._progress_text(), percent)
+
+    def cancel_current(self):
+        fn = getattr(self.w, "cancel_current", None)
+        if callable(fn):
+            fn()
 
     def set_status(self, text: str = ""):
         self._stage_text = text or ""
