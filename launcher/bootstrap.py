@@ -8,7 +8,7 @@ from PySide6.QtGui import QColor, QFont, QGuiApplication, QLinearGradient, QPain
 from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QMainWindow,
                                QProgressBar, QVBoxLayout, QWidget)
 
-from .config import get_config, suggested_ram_mb, total_ram_mb
+from .config import current_ram, get_config, total_ram_mb
 from .ui import icons, theme
 from .ui.widgets import (GhostButton, IconButton, PrimaryButton, label, spacer)
 
@@ -434,7 +434,7 @@ class Splash(QMainWindow):
 
     @staticmethod
     def _ram_text() -> str:
-        ram = suggested_ram_mb()
+        ram = current_ram()
         return (f"{ram // 1024} ГБ" if ram >= 1024 else f"{ram} МБ")
 
     def finish(self) -> None:

@@ -1002,10 +1002,9 @@ def launch(inst: Instance, on_log: Optional[LogCB] = None,
     if java is None:
         raise RuntimeError("Java не найдена — установите Java в разделе «Java»")
 
-    ram_mb = int(cfg.get("ram") or 0) or 0
-    if cfg.get("auto_ram", True):
-        from .config import suggested_ram_mb
-        ram_mb = suggested_ram_mb()
+    from .config import current_ram
+
+    ram_mb = current_ram()
 
     account, account_type = _account_options(inst)
     jvm_args = [
