@@ -377,7 +377,7 @@ class SettingsPage(QWidget):
         head.addStretch(1)
         v.addLayout(head)
 
-        self.chk_hide_console = self._check(v, "close_console", self._save_bool)
+        self.chk_hide_console = self._check(v, "hide_console", self._save_bool)
         self.chk_minimize = self._check(v, "minimize_on_launch", self._save_bool)
         self.chk_auto_play = self._check(v, "auto_play", self._save_bool)
         self.chk_updates = self._check(v, "check_updates", self._save_bool)

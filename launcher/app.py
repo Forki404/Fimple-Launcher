@@ -66,14 +66,14 @@ def main(argv: Optional[list] = None) -> int:
     app.aboutToQuit.connect(workers.shutdown)
 
     if skip_splash:
-        win = MainWindow()
+        win = MainWindow(check_updates_on_start=not no_update)
         win.show()
         return app.exec()
 
     from .bootstrap import Splash
 
     def on_ready():
-        win = MainWindow()
+        win = MainWindow(check_updates_on_start=False)
         win.show()
         win.raise_()
         win.activateWindow()

@@ -123,9 +123,10 @@ class VersionLabel(QLabel):
 
 
 class MainWindow(QMainWindow):
-    def __init__(self):
+    def __init__(self, check_updates_on_start: bool = True):
         super().__init__()
         self.cfg = get_config()
+        self._check_updates_on_start = check_updates_on_start
         self.pages: Dict[str, QWidget] = {}
         self.nav_buttons: Dict[str, NavButton] = {}
         self.current_page = "home"
@@ -625,7 +626,7 @@ class MainWindow(QMainWindow):
             return
         if home is not None:
             home.hide_progress()
-        if isinstance(e, instmod.JavaMissing):
+        if isinstance(e, instmod.JavaMissing) and self.cfg.get("check_java", True):
             major = e.major or 21
             if dialogs.confirm(self, str(e), self.cfg.t("java_title"),
                                 yes_text=f"{self.cfg.t('java_download')} Java {major}",
@@ -661,7 +662,7 @@ class MainWindow(QMainWindow):
     def launch_instance(self, inst: instmod.Instance):
         cfg = get_config()
         need = instmod.needs_java(inst)
-        if need:
+        if need and cfg.get("check_java", True):
             answer = dialogs.confirm(
                 self,
                 f"{cfg.t('java_need_for', inst.base_mc, f'Java {need}')}\n"
@@ -821,7 +822,7 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(0, self._ensure_java_scan)
 
     def _post_start(self):
-        if self.cfg.get("check_updates"):
+        if self._check_updates_on_start and self.cfg.get("check_updates"):
             self.check_updates(silent=True)
 
     def check_updates(self, silent: bool = False):
