@@ -377,7 +377,6 @@ class SettingsPage(QWidget):
         head.addStretch(1)
         v.addLayout(head)
 
-        self.chk_hide_console = self._check(v, "hide_console", self._save_bool)
         self.chk_minimize = self._check(v, "minimize_on_launch", self._save_bool)
         self.chk_auto_play = self._check(v, "auto_play", self._save_bool)
         self.chk_updates = self._check(v, "check_updates", self._save_bool)
@@ -719,7 +718,6 @@ class SettingsPage(QWidget):
         self._update_ram_label(ram_mb)
         self._sync_ram_chips()
 
-        self.chk_hide_console.setChecked(bool(cfg.get("hide_console", True)))
         self.chk_minimize.setChecked(bool(cfg.get("minimize_on_launch", True)))
         self.chk_auto_play.setChecked(bool(cfg.get("auto_play", False)))
         self.chk_updates.setChecked(bool(cfg.get("check_updates", True)))

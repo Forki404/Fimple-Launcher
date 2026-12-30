@@ -1071,7 +1071,7 @@ def launch(inst: Instance, on_log: Optional[LogCB] = None,
     utils.log(f"Запуск {inst.id}: {str(java.path)} ({java.version}), {ram_mb} МБ")
     repo().register_launch(inst)
 
-    startupinfo, creationflags = utils.hidden_console_args(cfg.get("hide_console", True))
+    startupinfo, creationflags = utils.hidden_console_args(True)
 
     proc = subprocess.Popen(
         command, cwd=str(paths.data_dir()),
