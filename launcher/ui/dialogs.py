@@ -508,8 +508,8 @@ class InstallDialog(QDialog):
         lay.setSpacing(13)
 
         head = QHBoxLayout()
-        glyph = {"vanilla": "grass", "forge": "hammer", "fabric": "layers",
-                 "quilt": "layers", "neoforge": "hammer", "optifine": "sun"}.get(loader, "cube")
+        from .. import instances as instmod
+        glyph = instmod.loader_glyph(loader)
         logo = QLabel()
         logo.setPixmap(icons.make_pixmap(glyph, theme.accent(get_config().get("accent")), 30))
         head.addWidget(logo)

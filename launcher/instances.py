@@ -38,16 +38,29 @@ LOADER_COLORS = {
     "liteloader": "#7f8c8d",
 }
 
+LOADER_GLYPHS = {
+    "vanilla": "grass",
+    "forge": "anvil",
+    "fabric": "scroll",
+    "quilt": "layers",
+    "neoforge": "fox",
+    "optifine": "sun",
+}
+
 LOADER_ORDER = (
     ("vanilla", "grass"),
-    ("forge", "hammer"),
-    ("fabric", "layers"),
+    ("forge", "anvil"),
+    ("fabric", "scroll"),
     ("quilt", "layers"),
-    ("neoforge", "hammer"),
+    ("neoforge", "fox"),
     ("optifine", "sun"),
 )
 
 DISABLED_LOADERS = ("quilt", "optifine")
+
+
+def loader_glyph(loader: str) -> str:
+    return LOADER_GLYPHS.get(loader, "cube")
 
 
 def loader_enabled(loader: str) -> bool:

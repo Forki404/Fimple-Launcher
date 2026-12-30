@@ -320,6 +320,64 @@ def i_hammer(p: QPainter, s: float) -> None:
     p.drawRoundedRect(QRectF(s * .52, s * .14, s * .34, s * .26), s * .05, s * .05)
 
 
+def i_anvil(p: QPainter, s: float) -> None:
+    c = p.pen().color().name()
+    _pen(p, c, s * 0.075)
+    path = QPainterPath()
+    path.moveTo(s * .10, s * .35)
+    path.cubicTo(s * .16, s * .28, s * .22, s * .25, s * .32, s * .25)
+    path.lineTo(s * .84, s * .25)
+    path.lineTo(s * .84, s * .42)
+    path.lineTo(s * .66, s * .42)
+    path.cubicTo(s * .66, s * .52, s * .69, s * .57, s * .78, s * .65)
+    path.lineTo(s * .86, s * .77)
+    path.lineTo(s * .86, s * .85)
+    path.lineTo(s * .14, s * .85)
+    path.lineTo(s * .14, s * .77)
+    path.lineTo(s * .22, s * .65)
+    path.cubicTo(s * .31, s * .57, s * .34, s * .52, s * .34, s * .42)
+    path.lineTo(s * .24, s * .42)
+    path.cubicTo(s * .18, s * .42, s * .13, s * .39, s * .10, s * .35)
+    path.closeSubpath()
+    p.drawPath(path)
+
+
+def i_scroll(p: QPainter, s: float) -> None:
+    c = p.pen().color().name()
+    _pen(p, c, s * 0.075)
+    p.drawRoundedRect(QRectF(s * .16, s * .15, s * .68, s * .15), s * .075, s * .075)
+    p.drawRoundedRect(QRectF(s * .16, s * .70, s * .68, s * .15), s * .075, s * .075)
+    p.drawLine(QPointF(s * .23, s * .30), QPointF(s * .23, s * .70))
+    p.drawLine(QPointF(s * .77, s * .30), QPointF(s * .77, s * .70))
+    p.drawLine(QPointF(s * .39, s * .43), QPointF(s * .65, s * .43))
+    p.drawLine(QPointF(s * .39, s * .56), QPointF(s * .57, s * .56))
+
+
+def i_fox(p: QPainter, s: float) -> None:
+    c = p.pen().color().name()
+    _pen(p, c, s * 0.075)
+    path = QPainterPath()
+    path.moveTo(s * .50, s * .89)
+    path.lineTo(s * .22, s * .64)
+    path.lineTo(s * .11, s * .46)
+    path.lineTo(s * .14, s * .13)
+    path.lineTo(s * .36, s * .31)
+    path.lineTo(s * .50, s * .38)
+    path.lineTo(s * .64, s * .31)
+    path.lineTo(s * .86, s * .13)
+    path.lineTo(s * .89, s * .46)
+    path.lineTo(s * .78, s * .64)
+    path.closeSubpath()
+    p.drawPath(path)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QBrush(QColor(c)))
+    for ex in (0.35, 0.65):
+        p.drawEllipse(QPointF(s * ex, s * .56), s * .042, s * .042)
+    p.drawPolygon(QPolygonF([QPointF(s * .44, s * .71), QPointF(s * .56, s * .71),
+                             QPointF(s * .50, s * .80)]))
+    p.setBrush(Qt.NoBrush)
+
+
 def i_layers(p: QPainter, s: float) -> None:
     c = p.pen().color().name()
     _pen(p, c, s * 0.07)
@@ -500,6 +558,9 @@ ICONS: Dict[str, Painter] = {
     "palette": i_palette,
     "grass": i_grass,
     "hammer": i_hammer,
+    "anvil": i_anvil,
+    "scroll": i_scroll,
+    "fox": i_fox,
     "layers": i_layers,
     "alert": i_alert,
     "info": i_info,

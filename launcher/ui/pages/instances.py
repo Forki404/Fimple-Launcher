@@ -21,9 +21,9 @@ from ..widgets import (Badge, Card, Chip, ElidedLabel, FlatCard, GhostButton, Ic
 FILTERS = [
     ("all", "cube", None),
     ("vanilla", "grass", "vanilla"),
-    ("forge", "hammer", "forge"),
-    ("neoforge", "hammer", "neoforge"),
-    ("fabric", "layers", "fabric"),
+    ("forge", "anvil", "forge"),
+    ("neoforge", "fox", "neoforge"),
+    ("fabric", "scroll", "fabric"),
     ("quilt", "layers", "quilt"),
     ("optifine", "sun", "optifine"),
 ]
@@ -211,9 +211,7 @@ class InstancesPage(QWidget):
 
         top = QHBoxLayout()
         top.setSpacing(10)
-        top.addWidget(InstanceIcon(color, 42, {
-            "vanilla": "grass", "forge": "hammer", "fabric": "layers",
-            "quilt": "layers", "neoforge": "hammer", "optifine": "sun"}.get(inst.loader, "cube")))
+        top.addWidget(InstanceIcon(color, 42, instmod.loader_glyph(inst.loader)))
         box = QVBoxLayout()
         box.setSpacing(3)
         name = ElidedLabel(inst.id, size=14, bold=True)

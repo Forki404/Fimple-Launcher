@@ -77,8 +77,6 @@ def _names_summary(names: List[str], limit: int = 12) -> str:
 
 
 class _AsyncDialog(QDialog):
-    """Base dialog running background workers without blocking the UI thread."""
-
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setModal(True)

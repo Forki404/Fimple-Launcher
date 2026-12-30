@@ -323,10 +323,7 @@ class HomePage(QWidget):
         else:
             color = instmod.LOADER_COLORS.get(inst.loader, theme.INFO)
             self.inst_icon._color = color
-            self.inst_icon._glyph = {"vanilla": "grass", "forge": "hammer",
-                                     "fabric": "layers", "quilt": "layers",
-                                     "neoforge": "hammer", "optifine": "sun"}.get(
-                                         inst.loader, "cube")
+            self.inst_icon._glyph = instmod.loader_glyph(inst.loader)
             self.inst_icon.update()
             self.inst_name.setText(inst.id)
             self.inst_badge.setText(inst.label)
@@ -422,7 +419,8 @@ class HomePage(QWidget):
             lay.setSpacing(4)
             top = QHBoxLayout()
             top.setSpacing(6)
-            ic = InstanceIcon(instmod.LOADER_COLORS.get(inst.loader, theme.INFO), 22)
+            ic = InstanceIcon(instmod.LOADER_COLORS.get(inst.loader, theme.INFO), 22,
+                              instmod.loader_glyph(inst.loader))
             top.addWidget(ic)
             top.addWidget(ElidedLabel(inst.label, size=11, bold=True,
                                       color=instmod.LOADER_COLORS.get(inst.loader,
