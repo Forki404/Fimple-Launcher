@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import queue
 import time
 from typing import Dict, List, Optional
 
@@ -142,6 +143,10 @@ class MainWindow(QMainWindow):
         self._avatar_worker = None
         self._avatar_attempted: set[str] = set()
         self._closing = False
+        self._game_events: queue.Queue = queue.Queue()
+        self._game_timer = QTimer(self)
+        self._game_timer.setInterval(40)
+        self._game_timer.timeout.connect(self._drain_game_events)
         self._version_menu = None
         self._releases_worker = None
         self._releases_cache = None
@@ -676,8 +681,10 @@ class MainWindow(QMainWindow):
                 return
         self.selected_id = inst.id
         try:
-            res = instmod.launch(inst, on_log=self._on_game_log,
-                                 on_exit=self._on_game_exit)
+            res = instmod.launch(
+                inst,
+                on_log=self._queue_game_log,
+                on_exit=lambda seconds, i=inst: self._queue_game_exit(i, seconds))
         except instmod.VersionMissing:
             if dialogs.confirm(self, cfg.t("version_missing", inst.mc_version),
                                 cfg.t("warning"),
@@ -689,6 +696,8 @@ class MainWindow(QMainWindow):
             dialogs.error(self, str(e), cfg.t("error"))
             return
         self.running_instance = inst
+        if not self._game_timer.isActive():
+            self._game_timer.start()
         cfg.save()
         if cfg.get("minimize_on_launch"):
             self.showMinimized()
@@ -698,7 +707,31 @@ class MainWindow(QMainWindow):
                                 self.plugins.instance_payload(inst))
         toast(self, f"{cfg.t('launching')}… {inst.id}", "success")
 
+    def _queue_game_log(self, line: str) -> None:
+        self._game_events.put(("log", line))
+
+    def _queue_game_exit(self, inst: instmod.Instance, seconds: float) -> None:
+        self._game_events.put(("exit", inst, seconds))
+
+    def _drain_game_events(self) -> None:
+        if self._closing:
+            return
+        for _ in range(300):
+            try:
+                kind, *payload = self._game_events.get_nowait()
+            except queue.Empty:
+                return
+            try:
+                if kind == "log":
+                    self._on_game_log(payload[0])
+                elif kind == "exit":
+                    self._on_game_exit(payload[0], payload[1])
+            except Exception as exc:
+                utils.log(f"Событие игры ({kind}): {exc}", "WARN")
+
     def _on_game_log(self, line: str):
+        if self._closing:
+            return
         if hasattr(self, "pages"):
             page = self.pages.get("logs")
             if page and self.current_page == "logs":
@@ -706,9 +739,10 @@ class MainWindow(QMainWindow):
             else:
                 utils.log(f"[MC] {line}", "INFO")
 
-    def _on_game_exit(self, seconds: float):
-        inst = self.running_instance
-        self.running_instance = None
+    def _on_game_exit(self, inst: instmod.Instance, seconds: float):
+        if (self.running_instance is not None
+                and self.running_instance.id == inst.id):
+            self.running_instance = None
         if hasattr(self, "pages"):
             page = self.pages.get("logs")
             if page:

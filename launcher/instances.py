@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import subprocess
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -204,87 +205,97 @@ class Instance:
 class InstanceRepo:
     def __init__(self) -> None:
         self._cache: Optional[List[Instance]] = None
+        self._lock = threading.RLock()
 
     def all(self) -> List[Instance]:
-        if self._cache is not None:
-            return self._cache
-        out: List[Instance] = []
-        base = paths.instances_dir()
-        for child in base.iterdir():
-            meta = child / "instance.json"
-            if not meta.exists():
-                continue
-            data = utils.read_json(meta, None)
-            if not data:
-                continue
-            inst = Instance.from_dict(data)
-            if inst.exists():
-                out.append(inst)
-        out.sort(key=lambda i: (i.last_played or i.created), reverse=True)
-        self._cache = out
-        return out
+        with self._lock:
+            if self._cache is not None:
+                return self._cache
+            out: List[Instance] = []
+            base = paths.instances_dir()
+            for child in base.iterdir():
+                meta = child / "instance.json"
+                if not meta.exists():
+                    continue
+                data = utils.read_json(meta, None)
+                if not data:
+                    continue
+                inst = Instance.from_dict(data)
+                if inst.exists():
+                    out.append(inst)
+            out.sort(key=lambda i: (i.last_played or i.created), reverse=True)
+            self._cache = out
+            return out
 
     def get(self, instance_id: str) -> Optional[Instance]:
-        for i in self.all():
-            if i.id == instance_id:
-                return i
-        return None
+        with self._lock:
+            for i in self.all():
+                if i.id == instance_id:
+                    return i
+            return None
 
     def create(self, instance_id: str, mc_version: str, loader: str = "vanilla",
                **kwargs) -> Instance:
-        inst = Instance(id=instance_id, mc_version=mc_version, loader=loader, **kwargs)
-        for folder in ("mods", "saves", "config", "resourcepacks", "shaderpacks", "screenshots"):
-            (inst.path / folder).mkdir(parents=True, exist_ok=True)
-        self.save(inst)
-        self.invalidate()
-        return inst
+        with self._lock:
+            inst = Instance(id=instance_id, mc_version=mc_version, loader=loader, **kwargs)
+            for folder in ("mods", "saves", "config", "resourcepacks", "shaderpacks", "screenshots"):
+                (inst.path / folder).mkdir(parents=True, exist_ok=True)
+            self.save(inst)
+            self.invalidate()
+            return inst
 
     def save(self, inst: Instance) -> None:
-        inst.path.mkdir(parents=True, exist_ok=True)
-        (inst.path / "instance.json").write_text(
-            json.dumps(inst.to_dict(), indent=2, ensure_ascii=False), encoding="utf-8")
-        self.invalidate()
+        with self._lock:
+            inst.path.mkdir(parents=True, exist_ok=True)
+            (inst.path / "instance.json").write_text(
+                json.dumps(inst.to_dict(), indent=2, ensure_ascii=False), encoding="utf-8")
+            self.invalidate()
 
     def delete(self, inst: Instance, remove_data: bool = True) -> None:
-        if remove_data and inst.path.exists():
-            shutil.rmtree(inst.path, ignore_errors=True)
-        self.invalidate()
+        with self._lock:
+            if remove_data and inst.path.exists():
+                shutil.rmtree(inst.path, ignore_errors=True)
+            self.invalidate()
 
     def rename(self, inst: Instance, new_id: str) -> Optional[Instance]:
-        new_id = sanitize_id(new_id)
-        if not new_id or new_id == inst.id:
-            return None
-        if self.get(new_id):
-            return None
-        old_path = inst.path
-        new_path = paths.instances_dir() / new_id
-        if old_path.exists():
-            if new_path.exists():
-                shutil.rmtree(new_path, ignore_errors=True)
-            old_path.rename(new_path)
-        inst.id = new_id
-        self.save(inst)
-        self.invalidate()
-        return inst
+        with self._lock:
+            new_id = sanitize_id(new_id)
+            if not new_id or new_id == inst.id:
+                return None
+            if self.get(new_id):
+                return None
+            old_path = inst.path
+            new_path = paths.instances_dir() / new_id
+            if old_path.exists():
+                if new_path.exists():
+                    shutil.rmtree(new_path, ignore_errors=True)
+                old_path.rename(new_path)
+            inst.id = new_id
+            self.save(inst)
+            self.invalidate()
+            return inst
 
     def invalidate(self) -> None:
-        self._cache = None
+        with self._lock:
+            self._cache = None
 
     def register_launch(self, inst: Instance) -> None:
-        inst.launches += 1
-        inst.last_played = time.time()
-        self.save(inst)
+        with self._lock:
+            inst.launches += 1
+            inst.last_played = time.time()
+            self.save(inst)
 
     def add_playtime(self, inst: Instance, seconds: float) -> None:
-        inst.playtime = float(inst.playtime or 0) + seconds
-        inst.last_session = seconds
-        self.save(inst)
-        data = utils.read_json(paths.playtime_file(), {"total_seconds": 0}) or {}
-        data["total_seconds"] = float(data.get("total_seconds", 0)) + seconds
-        data.setdefault("per_instance", {})
-        data["per_instance"][inst.id] = float(
-            (data.get("per_instance") or {}).get(inst.id, 0)) + seconds
-        utils.write_json(paths.playtime_file(), data)
+        with self._lock:
+            inst.playtime = float(inst.playtime or 0) + seconds
+            inst.last_session = seconds
+            self.save(inst)
+            data = utils.read_json(paths.playtime_file(), {"total_seconds": 0}) or {}
+            data["total_seconds"] = float(data.get("total_seconds", 0)) + seconds
+            data.setdefault("per_instance", {})
+            data["per_instance"][inst.id] = float(
+                (data.get("per_instance") or {}).get(inst.id, 0)) + seconds
+            utils.write_json(paths.playtime_file(), data)
 
 
 def repo() -> InstanceRepo:
