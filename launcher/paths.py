@@ -126,7 +126,7 @@ def app_version() -> str:
     baked = getattr(sys, "FIMPLE_VERSION", None)
     if baked:
         return str(baked)
-    return "14.4.1"
+    return "14.5.0"
 
 
 def app_root_entry() -> Path | None:
