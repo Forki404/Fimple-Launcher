@@ -215,6 +215,36 @@ class ComboBox(QComboBox):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setCursor(Qt.PointingHandCursor)
+        self._arrow_progress = 0.0
+        self._popup_open = False
+        self._arrow_anim = QPropertyAnimation(self, b"arrowProgress", self)
+        self._arrow_anim.setDuration(180)
+        self._arrow_anim.setEasingCurve(QEasingCurve.OutCubic)
+
+    def get_arrow_progress(self) -> float:
+        return self._arrow_progress
+
+    def set_arrow_progress(self, value: float) -> None:
+        self._arrow_progress = max(0.0, min(1.0, float(value)))
+        self.update()
+
+    arrowProgress = Property(float, get_arrow_progress, set_arrow_progress)
+
+    def _animate_arrow(self, opened: bool) -> None:
+        self._arrow_anim.stop()
+        self._arrow_anim.setStartValue(self._arrow_progress)
+        self._arrow_anim.setEndValue(1.0 if opened else 0.0)
+        self._arrow_anim.start()
+
+    def showPopup(self) -> None:
+        self._popup_open = True
+        self._animate_arrow(True)
+        super().showPopup()
+
+    def hidePopup(self) -> None:
+        self._popup_open = False
+        self._animate_arrow(False)
+        super().hidePopup()
 
     def wheelEvent(self, event):
         event.ignore()
@@ -223,7 +253,7 @@ class ComboBox(QComboBox):
         super().paintEvent(event)
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing, True)
-        active = self.underMouse() or self.hasFocus()
+        active = self.underMouse() or self.hasFocus() or self._popup_open
         color = theme.accent(get_config().get("accent", "blue")) if active else theme.TEXT_DIM
         pen = QPen(QColor(color))
         pen.setWidthF(1.6)
@@ -231,9 +261,11 @@ class ComboBox(QComboBox):
         pen.setJoinStyle(Qt.RoundJoin)
         p.setPen(pen)
         cx = self.width() - 17
-        cy = self.height() / 2
-        p.drawPolyline([QPointF(cx - 4, cy - 2), QPointF(cx, cy + 2.5),
-                        QPointF(cx + 4, cy - 2)])
+        cy = self.height() / 2 + 0.25
+        p.translate(cx, cy)
+        p.rotate(180.0 * self._arrow_progress)
+        p.drawPolyline([QPointF(-4, -2.25), QPointF(0, 2.25),
+                        QPointF(4, -2.25)])
         p.end()
 
     def refresh_accent(self) -> None:
